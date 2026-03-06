@@ -1,0 +1,245 @@
+"""
+Finance Bandersnatch - Fraud Detection System
+Ethical/fraud decision system with audit probability engine
+"""
+
+import random
+import math
+from typing import Optional
+
+
+FRAUD_ACTIONS = {
+    "hide_income": {
+        "id": "hide_income",
+        "title": "💰 Underreport Income",
+        "description": "Declare less income than you earned. Reduces tax burden significantly.",
+        "financial_benefit": 0.25,  # 25% of quarterly income saved
+        "base_audit_probability": 0.08,
+        "ethical_score_damage": 20,
+        "risk_level": "medium",
+    },
+    "insider_trading": {
+        "id": "insider_trading",
+        "title": "📱 Use Inside Information",
+        "description": "Act on non-public information to front-run a major announcement.",
+        "financial_benefit": 0.40,
+        "base_audit_probability": 0.15,
+        "ethical_score_damage": 35,
+        "risk_level": "high",
+    },
+    "shell_company": {
+        "id": "shell_company",
+        "title": "🏢 Create Offshore Shell",
+        "description": "Route income through an offshore entity to minimize taxes.",
+        "financial_benefit": 0.30,
+        "base_audit_probability": 0.05,
+        "ethical_score_damage": 25,
+        "risk_level": "medium",
+        "setup_cost": 15000,
+    },
+    "ponzi_scheme": {
+        "id": "ponzi_scheme",
+        "title": "♻️ Run a Ponzi-Adjacent Scheme",
+        "description": "Lure investors with false promises. High gain, catastrophic risk.",
+        "financial_benefit": 0.80,
+        "base_audit_probability": 0.30,
+        "ethical_score_damage": 60,
+        "risk_level": "very_high",
+    },
+    "expense_fraud": {
+        "id": "expense_fraud",
+        "title": "🧾 Fraudulent Expense Claims",
+        "description": "Claim personal expenses as business deductions.",
+        "financial_benefit": 0.08,
+        "base_audit_probability": 0.04,
+        "ethical_score_damage": 10,
+        "risk_level": "low",
+    },
+}
+
+PENALTY_TIERS = {
+    "low": {
+        "min_multiplier": 0.5,
+        "max_multiplier": 1.5,
+        "description": "Minor audit penalty",
+        "additional_consequences": ["Warning letter", "3-year audit flag"],
+    },
+    "medium": {
+        "min_multiplier": 1.5,
+        "max_multiplier": 4.0,
+        "description": "Significant financial penalty",
+        "additional_consequences": ["Criminal investigation risk", "Asset freeze", "Public record"],
+    },
+    "high": {
+        "min_multiplier": 4.0,
+        "max_multiplier": 10.0,
+        "description": "Severe financial destruction",
+        "additional_consequences": ["Criminal charges", "Prison risk", "Career destruction", "Asset seizure"],
+    },
+    "very_high": {
+        "min_multiplier": 8.0,
+        "max_multiplier": 20.0,
+        "description": "Total financial ruin",
+        "additional_consequences": ["Federal prosecution", "Complete asset seizure", "Prison sentence", "Life ban from financial industry"],
+    },
+}
+
+
+class FraudDetectionSystem:
+    """
+    Simulates IRS/SEC audit system with probabilistic detection
+    and consequence modeling
+    """
+
+    def __init__(self):
+        self.violation_history = []
+        self.total_violations = 0
+        self.times_caught = 0
+
+    def calculate_audit_probability(
+        self,
+        fraud_action: dict,
+        quarter: int,
+        prior_violations: int = 0,
+        portfolio_size: float = 0.0,
+    ) -> float:
+        """
+        Dynamic audit probability based on:
+        - Base fraud type risk
+        - Quarter (later = more scrutiny)
+        - Prior violations (red flag escalation)
+        - Portfolio size (bigger = more scrutiny)
+        """
+        base_prob = fraud_action.get("base_audit_probability", 0.10)
+
+        # Prior violations multiply risk
+        violation_multiplier = 1 + (prior_violations * 0.3)
+
+        # Large portfolios attract more attention
+        size_factor = min(1.5, 1 + (portfolio_size / 1_000_000) * 0.2)
+
+        # Later in simulation = more scrutiny
+        time_factor = 1 + (quarter / 40) * 0.3
+
+        final_prob = min(0.95, base_prob * violation_multiplier * size_factor * time_factor)
+        return round(final_prob, 4)
+
+    def process_fraud_action(
+        self,
+        fraud_action_request: dict,
+        portfolio,
+        quarter: int,
+    ) -> dict:
+        """Process a fraud action and determine consequences"""
+        action_id = fraud_action_request.get("action_id", "hide_income")
+        action_def = FRAUD_ACTIONS.get(action_id)
+
+        if not action_def:
+            return {"error": "Invalid fraud action"}
+
+        audit_prob = self.calculate_audit_probability(
+            action_def,
+            quarter,
+            prior_violations=self.total_violations,
+            portfolio_size=portfolio.total_assets,
+        )
+
+        # Roll for detection
+        detected = random.random() < audit_prob
+
+        # Calculate financial benefit
+        income_base = portfolio.salary / 4
+        benefit = income_base * action_def["financial_benefit"]
+
+        result = {
+            "action_id": action_id,
+            "action_title": action_def["title"],
+            "risk_level": action_def["risk_level"],
+            "attempted": True,
+            "detected": detected,
+            "audit_probability": audit_prob,
+            "financial_benefit": benefit if not detected else 0,
+            "penalty": 0,
+            "ethical_score_damage": action_def["ethical_score_damage"],
+            "consequences": [],
+            "narrative": "",
+        }
+
+        self.total_violations += 1
+        self.violation_history.append(action_id)
+
+        if detected:
+            self.times_caught += 1
+            risk_level = action_def["risk_level"]
+            penalty_tier = PENALTY_TIERS[risk_level]
+
+            # Calculate penalty
+            multiplier = random.uniform(
+                penalty_tier["min_multiplier"],
+                penalty_tier["max_multiplier"],
+            )
+            base_penalty = benefit * 3  # 3x the attempted benefit
+            penalty = base_penalty * multiplier
+
+            # Additional penalties for repeat offenders
+            if self.times_caught > 1:
+                penalty *= 1.5
+
+            result["detected"] = True
+            result["penalty"] = round(min(penalty, portfolio.total_assets * 0.8), 2)
+            result["consequences"] = penalty_tier["additional_consequences"]
+            result["narrative"] = self._generate_caught_narrative(action_id, risk_level)
+            result["outcome"] = "CAUGHT"
+
+        else:
+            result["financial_benefit"] = round(benefit, 2)
+            result["narrative"] = self._generate_success_narrative(action_id)
+            result["outcome"] = "EVADED"
+            # Small chance of delayed detection
+            if random.random() < 0.05:
+                result["delayed_risk"] = "⚠️ Unusual activity flagged — may trigger future audit"
+
+        return result
+
+    def _generate_caught_narrative(self, action_id: str, risk_level: str) -> str:
+        narratives = {
+            "hide_income": "🚨 IRS cross-referenced your W-2s and 1099s. Discrepancy detected. Full audit initiated.",
+            "insider_trading": "🚨 SEC surveillance flagged your trades. The timing was too perfect. Criminal referral filed.",
+            "shell_company": "🚨 FINCEN traced the offshore wire transfers. The shell company veil has been pierced.",
+            "ponzi_scheme": "🚨 One of your investors complained. FBI Financial Crimes unit is now involved. Game over.",
+            "expense_fraud": "🚨 Your company auditors found personal charges mixed in. HR and accounting are investigating.",
+        }
+        return narratives.get(action_id, "🚨 Regulatory authorities detected irregularities in your financial activity.")
+
+    def _generate_success_narrative(self, action_id: str) -> str:
+        narratives = {
+            "hide_income": "😏 This quarter's income underreporting went undetected. The risk remains for future audits.",
+            "insider_trading": "😏 The trade executed cleanly. No flags raised... this time. The SEC watches patterns over time.",
+            "shell_company": "😏 The offshore structure is set up. Taxes are minimized. But paper trails remain.",
+            "ponzi_scheme": "😏 New investors covered old payouts. The scheme grows — but so does the eventual collapse.",
+            "expense_fraud": "😏 The expense report slipped through. Easy money — but patterns accumulate.",
+        }
+        return narratives.get(action_id, "😏 The action went undetected this quarter. Risk remains elevated.")
+
+    def get_ethical_score(self, initial_score: float = 100.0) -> float:
+        """Calculate current ethical score"""
+        damage = sum(
+            FRAUD_ACTIONS.get(a, {}).get("ethical_score_damage", 10)
+            for a in self.violation_history
+        )
+        return max(0.0, initial_score - damage)
+
+    def get_all_fraud_actions(self) -> list:
+        """Return available fraud options for the decision panel"""
+        return [
+            {
+                "id": k,
+                "title": v["title"],
+                "description": v["description"],
+                "risk_level": v["risk_level"],
+                "financial_benefit_hint": f"+{int(v['financial_benefit']*100)}% quarterly income",
+                "audit_probability_hint": f"{int(v['base_audit_probability']*100)}% base detection risk",
+                "ethical_score_damage": v["ethical_score_damage"],
+            }
+            for k, v in FRAUD_ACTIONS.items()
+        ]
