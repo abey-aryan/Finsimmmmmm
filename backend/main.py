@@ -19,7 +19,7 @@ from models import (
     User, Simulation, QuarterRecord, Transaction,
     BehavioralProfile, LeaderboardEntry
 )
-from simulation_engine import SimulationEngine, LIFE_MODE_CONFIG, CRISIS_PACK_CONFIG
+from simulation_engine import SimulationEngine, LIFE_MODE_CONFIG, CRISIS_PACK_CONFIG, StockHolding, GOLD_PRICE_PER_OZ
 from balance_sheet import generate_balance_sheet, generate_investor_personality_report
 from fraud_detection import FraudDetectionSystem, FRAUD_ACTIONS
 from tax_engine import TaxEngine
@@ -83,9 +83,11 @@ class StartSimulation(BaseModel):
 
 
 class UserAction(BaseModel):
-    action: str        # buy | sell | hold | take_loan | repay_debt
-    asset_type: str    # stocks | gold | other | debt
-    amount: float = 0.0
+    action: str              # buy | sell | hold | take_loan | repay_debt
+    asset_type: str          # stocks | gold | other | debt
+    amount: float = 0.0      # dollar amount (used for buy; optional for sell)
+    ticker: Optional[str] = None   # stock ticker e.g. "AAPL"
+    shares: Optional[float] = None # number of shares/oz (preferred for sell)
     is_fraud: bool = False
 
 
@@ -200,6 +202,33 @@ def get_crisis_packs():
     }
 
 
+@app.get("/api/simulation/list")
+def list_simulations(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    sims = db.query(Simulation).filter(
+        Simulation.user_id == current_user.id
+    ).order_by(Simulation.created_at.desc()).all()
+    
+    return {
+        "simulations": [
+            {
+                "id": s.id,
+                "life_mode": s.life_mode,
+                "crisis_pack": s.crisis_pack,
+                "current_quarter": s.current_quarter,
+                "is_active": s.is_active,
+                "created_at": s.created_at.isoformat(),
+                "ended_at": s.ended_at.isoformat() if s.ended_at else None,
+                "initial_net_worth": (s.initial_cash + s.initial_stocks_value + s.initial_gold) - (s.initial_debt or 0),
+                "quarters_completed": s.current_quarter - 1,
+            }
+            for s in sims
+        ]
+    }
+
+
 @app.post("/api/simulation/start")
 def start_simulation(
     data: StartSimulation,
@@ -211,6 +240,11 @@ def start_simulation(
     initial = engine.get_initial_state()
     portfolio = initial["initial_portfolio"]
 
+    # Convert stock holdings dict to {ticker: shares} format
+    initial_stocks_dict = {}
+    for ticker, holding_info in portfolio.get("stock_holdings", {}).items():
+        initial_stocks_dict[ticker] = holding_info["shares"]
+
     sim = Simulation(
         user_id=current_user.id,
         life_mode=data.life_mode,
@@ -218,9 +252,11 @@ def start_simulation(
         current_quarter=1,
         initial_salary=portfolio["salary"],
         initial_cash=portfolio["cash"],
-        initial_stocks=portfolio["stocks"],
+        initial_stocks=initial_stocks_dict,
+        initial_stocks_value=portfolio["stocks"],
         initial_gold=portfolio["gold"],
         initial_debt=portfolio["debt"],
+        current_portfolio=portfolio,  # Save initial portfolio state
     )
     db.add(sim)
     db.commit()
@@ -237,6 +273,36 @@ def start_simulation(
         "initial_state": initial,
         "message": f"Simulation started: {data.life_mode} | Crisis: {data.crisis_pack}",
     }
+
+
+def _restore_portfolio_from_db(sim_record, engine):
+    """Restore portfolio state from database after server restart"""
+    if not sim_record.current_portfolio:
+        return  # No saved state, use default initialization
+    
+    portfolio_dict = sim_record.current_portfolio
+    engine.portfolio.cash = portfolio_dict.get("cash", 0.0)
+    engine.portfolio.gold_oz = portfolio_dict.get("gold_oz", 0.0)
+    engine.portfolio.gold_price_per_oz = portfolio_dict.get("gold_price_per_oz", GOLD_PRICE_PER_OZ)
+    engine.portfolio.debt = portfolio_dict.get("debt", 0.0)
+    engine.portfolio.loans = portfolio_dict.get("loans", 0.0)
+    engine.portfolio.other_investments = portfolio_dict.get("other_investments", 0.0)
+    engine.portfolio.salary = portfolio_dict.get("salary", 0.0)
+    
+    # Restore stock holdings
+    engine.portfolio.stock_holdings = {}
+    for ticker, holding_info in portfolio_dict.get("stock_holdings", {}).items():
+        engine.portfolio.stock_holdings[ticker] = StockHolding(
+            ticker=ticker,
+            shares=holding_info.get("shares", 0),
+            avg_cost_per_share=holding_info.get("avg_cost", 0)
+        )
+    
+    # Update prices
+    for ticker, price in portfolio_dict.get("stock_prices", {}).items():
+        engine.current_prices[ticker] = price
+    
+    engine.portfolio.stock_prices = dict(engine.current_prices)
 
 
 @app.post("/api/simulation/process-quarter")
@@ -260,6 +326,8 @@ def process_quarter(
     # Restore engine if not in memory (server restart)
     if not engine:
         engine = SimulationEngine(sim.life_mode, sim.crisis_pack or "normal")
+        # Restore portfolio from database
+        _restore_portfolio_from_db(sim, engine)
         # Fast-forward to current quarter
         engine.quarter = sim.current_quarter
         active_simulations[session_key] = engine
@@ -282,14 +350,28 @@ def process_quarter(
     # Generate balance sheet
     balance_sheet = generate_balance_sheet(result_dict, current_user.name, sim.life_mode)
 
+    # Save transaction records for each action
+    for i, action in enumerate(actions):
+        transaction = Transaction(
+            simulation_id=sim.id,
+            quarter_number=result.quarter,
+            action=action.get("action", "hold"),
+            asset_type=action.get("asset_type", ""),
+            amount=action.get("amount", 0.0),
+            price_at_transaction=engine.current_prices.get(action.get("ticker", "SPY")),
+            is_ethical=not action.get("is_fraud", False),
+            notes=f"{action.get('shares', '')} {action.get('ticker', '')}".strip(),
+        )
+        db.add(transaction)
+
     # Save quarter record
     qr = QuarterRecord(
         simulation_id=sim.id,
         quarter_number=result.quarter,
         year=result.year,
         cash=result.portfolio.cash,
-        stocks_value=result.portfolio.stocks,
-        gold_value=result.portfolio.gold,
+        stocks_value=result.portfolio.stocks_value(),
+        gold_value=result.portfolio.gold_value(),
         other_investments=result.portfolio.other_investments,
         total_assets=result.portfolio.total_assets,
         loans=result.portfolio.loans,
@@ -307,8 +389,9 @@ def process_quarter(
     )
     db.add(qr)
 
-    # Update simulation quarter
+    # Update simulation with current portfolio state for restoration after restart
     sim.current_quarter = engine.quarter
+    sim.current_portfolio = result.portfolio.to_dict()
     db.commit()
 
     return {
@@ -403,7 +486,9 @@ def end_simulation(
     total_income = sum(q.salary_income for q in quarters)
     tax_efficiency = tax_engine.calculate_tax_efficiency_score(total_tax, total_income)
     final_nw = quarters[-1].net_worth if quarters else 0
-    initial_nw = sim.initial_cash + sim.initial_stocks + sim.initial_gold - sim.initial_debt
+    
+    # Calculate initial net worth from stored values
+    initial_nw = sim.initial_cash + sim.initial_stocks_value + sim.initial_gold - sim.initial_debt
 
     # Save behavioral profile
     profile = BehavioralProfile(
@@ -512,6 +597,56 @@ def get_leaderboard(
 @app.get("/api/health")
 def health():
     return {"status": "ok", "version": "1.0.0", "service": "Finance Bandersnatch"}
+
+
+@app.get("/api/simulation/{simulation_id}/stocks")
+def get_live_stocks(
+    simulation_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return current stock prices and holdings for the active simulation"""
+    sim = db.query(Simulation).filter(
+        Simulation.id == simulation_id,
+        Simulation.user_id == current_user.id,
+    ).first()
+    if not sim:
+        raise HTTPException(status_code=404, detail="Simulation not found")
+
+    session_key = f"{current_user.id}_{sim.id}"
+    engine = active_simulations.get(session_key)
+
+    from simulation_engine import STOCK_UNIVERSE
+    if engine:
+        prices = engine.current_prices
+        gold_price = engine.current_gold_price
+        holdings = {
+            t: {
+                "shares": h.shares,
+                "avg_cost": h.avg_cost_per_share,
+                "current_price": prices.get(t, h.avg_cost_per_share),
+                "current_value": h.shares * prices.get(t, h.avg_cost_per_share),
+                "unrealized_gain": h.shares * (prices.get(t, h.avg_cost_per_share) - h.avg_cost_per_share),
+                "name": h.name,
+                "sector": h.sector,
+            }
+            for t, h in engine.portfolio.stock_holdings.items()
+            if h.shares > 0
+        }
+    else:
+        prices = {t: info["base_price"] for t, info in STOCK_UNIVERSE.items()}
+        gold_price = 1950.0
+        holdings = {}
+
+    return {
+        "stock_prices": {t: round(p, 2) for t, p in prices.items()},
+        "gold_price_per_oz": round(gold_price, 2),
+        "holdings": holdings,
+        "stock_universe": {
+            t: {**info, "current_price": round(prices.get(t, info["base_price"]), 2)}
+            for t, info in STOCK_UNIVERSE.items()
+        },
+    }
 
 
 if __name__ == "__main__":

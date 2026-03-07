@@ -191,7 +191,7 @@ LIFE_EVENTS = [
         "title": "💍 Marriage Expenses",
         "description": "You're getting married! Wedding costs, honeymoon, and new home setup.",
         "financial_impact": -28000,
-        "probability": 0.04,
+        "probability": 0.10,
         "choices": [
             {"id": "pay_cash", "label": "Pay from savings", "consequence": "Cash drain but debt-free"},
             {"id": "take_loan", "label": "Take a personal loan", "consequence": "Preserve cash, pay interest"},
@@ -204,7 +204,7 @@ LIFE_EVENTS = [
         "title": "🏥 Medical Emergency",
         "description": "Unexpected surgery and hospitalization. $35,000 in medical bills.",
         "financial_impact": -35000,
-        "probability": 0.06,
+        "probability": 0.15,
         "choices": [
             {"id": "pay_cash", "label": "Pay out of pocket", "consequence": "Drains cash reserves"},
             {"id": "take_loan", "label": "Medical financing", "consequence": "0% interest for 18 months then 28%"},
@@ -218,7 +218,7 @@ LIFE_EVENTS = [
         "title": "🎯 Job Promotion",
         "description": "Congratulations! You've been promoted to Senior Director with a 25% raise.",
         "financial_impact": 5000,
-        "probability": 0.08,
+        "probability": 0.15,
         "choices": [
             {"id": "invest_raise", "label": "Invest the extra income", "consequence": "Compounding wealth growth"},
             {"id": "lifestyle_upgrade", "label": "Upgrade lifestyle", "consequence": "Higher standard of living"},
@@ -231,7 +231,7 @@ LIFE_EVENTS = [
         "title": "📋 Layoff Notice",
         "description": "Company downsizes. You've lost your job. Severance: 3 months salary.",
         "financial_impact": 0,
-        "probability": 0.05,
+        "probability": 0.12,
         "choices": [
             {"id": "job_search", "label": "Aggressively job hunt", "consequence": "6-month gap, then recover"},
             {"id": "start_business", "label": "Start your own business", "consequence": "High risk, high reward"},
@@ -244,7 +244,7 @@ LIFE_EVENTS = [
         "title": "🎓 Higher Education",
         "description": "MBA program opportunity. $45,000 tuition with strong ROI potential.",
         "financial_impact": -45000,
-        "probability": 0.04,
+        "probability": 0.10,
         "choices": [
             {"id": "pay_full", "label": "Pay full tuition", "consequence": "Immediate hit, long-term career boost"},
             {"id": "student_loan", "label": "Take student loans", "consequence": "Debt but preserve capital"},
@@ -258,7 +258,7 @@ LIFE_EVENTS = [
         "title": "🏠 Real Estate Deal",
         "description": "Below-market property available. Down payment: $60,000. Mortgage: $240,000.",
         "financial_impact": -60000,
-        "probability": 0.05,
+        "probability": 0.12,
         "choices": [
             {"id": "buy_property", "label": "Buy the property", "consequence": "Major asset acquired, mortgage debt"},
             {"id": "skip", "label": "Pass on this deal", "consequence": "Keep capital liquid"},
@@ -270,7 +270,7 @@ LIFE_EVENTS = [
         "title": "🏛️ Inheritance Received",
         "description": "Unexpected windfall — a relative left you $80,000.",
         "financial_impact": 80000,
-        "probability": 0.02,
+        "probability": 0.08,
         "choices": [
             {"id": "invest_all", "label": "Invest everything", "consequence": "Maximum growth potential"},
             {"id": "pay_debt", "label": "Pay off debt", "consequence": "Reduce interest burden"},
@@ -283,7 +283,7 @@ LIFE_EVENTS = [
         "title": "🚗 Car Breakdown",
         "description": "Major car repair or replacement needed. Cost: $8,000–$25,000.",
         "financial_impact": -12000,
-        "probability": 0.07,
+        "probability": 0.15,
         "choices": [
             {"id": "pay_cash", "label": "Pay cash", "consequence": "Done quickly, cash gone"},
             {"id": "auto_loan", "label": "Auto loan", "consequence": "Monthly payments for 5 years"},

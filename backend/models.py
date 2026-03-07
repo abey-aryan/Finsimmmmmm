@@ -68,9 +68,13 @@ class Simulation(Base):
     # Initial financial state
     initial_salary = Column(Float, default=0.0)
     initial_cash = Column(Float, default=0.0)
-    initial_stocks = Column(Float, default=0.0)
+    initial_stocks = Column(JSON, default=dict)  # {ticker: shares}
+    initial_stocks_value = Column(Float, default=0.0)  # $ value of initial stocks
     initial_gold = Column(Float, default=0.0)
     initial_debt = Column(Float, default=0.0)
+    
+    # Current portfolio state (for restoration after server restart)
+    current_portfolio = Column(JSON, nullable=True)  # serialized Portfolio state
 
     user = relationship("User", back_populates="simulations")
     quarters = relationship("QuarterRecord", back_populates="simulation")
