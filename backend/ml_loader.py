@@ -1,175 +1,248 @@
 """
-Finance Bandersnatch — ML Model Loader
-Loads trained Kaggle models and integrates with simulation engine.
-Falls back to heuristic engine if models not found.
+Finance Bandersnatch — ML Model Loader v2
+Loads market_model.pkl and behavior_model.pkl from Kaggle training.
+Falls back to calibrated heuristics when models are absent.
+
+Place trained .pkl files at:
+    backend/ml_models/market_model.pkl
+    backend/ml_models/behavior_model.pkl
 """
 
-import os
-import json
-import random
+import os, json, random
 import numpy as np
 from pathlib import Path
-from typing import Optional
 
 MODEL_DIR = Path(__file__).parent / "ml_models"
 
-_prediction_engine = None
-_behavioral_scorer = None
-_metadata = {}
+_market_model   = None
+_behavior_model = None
+_market_meta    = {}
+_behavior_meta  = {}
+_models_loaded  = False
 
 
-def _try_load_models():
-    global _prediction_engine, _behavioral_scorer, _metadata
+def _load_models():
+    global _market_model, _behavior_model
+    global _market_meta, _behavior_meta, _models_loaded
+    if not MODEL_DIR.exists():
+        print(f"ℹ  ml_models/ not found — heuristic fallback active")
+        return False
     try:
         import joblib
-
-        if not MODEL_DIR.exists():
-            return False
-
-        required = ['prediction_engine.pkl', 'behavioral_scorer.pkl', 'metadata.json']
-        if not all((MODEL_DIR / f).exists() for f in required):
-            return False
-
-        _prediction_engine = joblib.load(MODEL_DIR / 'prediction_engine.pkl')
-        _behavioral_scorer = joblib.load(MODEL_DIR / 'behavioral_scorer.pkl')
-        with open(MODEL_DIR / 'metadata.json') as f:
-            _metadata = json.load(f)
-
-        print(f"✅ ML models loaded — version {_metadata.get('model_version','?')}")
-        print(f"   Direction AUC: {_metadata.get('direction_auc','?')}")
-        return True
+        mp = MODEL_DIR / "market_model.pkl"
+        bp = MODEL_DIR / "behavior_model.pkl"
+        if mp.exists():
+            _market_model = joblib.load(mp)
+            mj = MODEL_DIR / "market_metadata.json"
+            if mj.exists():
+                with open(mj) as f: _market_meta = json.load(f)
+            print(f"✅ MarketModel loaded — dir_auc={_market_meta.get('performance',{}).get('direction_auc','?')}")
+        if bp.exists():
+            _behavior_model = joblib.load(bp)
+            bj = MODEL_DIR / "behavior_metadata.json"
+            if bj.exists():
+                with open(bj) as f: _behavior_meta = json.load(f)
+            print(f"✅ BehaviorModel loaded — type_acc={_behavior_meta.get('performance',{}).get('type_accuracy','?')}")
+        _models_loaded = (_market_model is not None or _behavior_model is not None)
+        return _models_loaded
     except Exception as e:
-        print(f"⚠️  ML models not loaded ({e}). Using heuristic fallback.")
+        print(f"⚠  ML load failed ({e}) — heuristic fallback active")
         return False
 
+_load_models()
 
-_models_available = _try_load_models()
-
-
-# ─────────────────────────────────────────────────────────
-# HEURISTIC FALLBACK — used when models are not available
-# ─────────────────────────────────────────────────────────
-
-_REGIME_RETURNS = {
-    'crash':   {'stocks': -0.22, 'gold':  0.12, 'vol': 0.45},
-    'bear':    {'stocks': -0.08, 'gold':  0.04, 'vol': 0.28},
-    'neutral': {'stocks':  0.02, 'gold':  0.01, 'vol': 0.15},
-    'bull':    {'stocks':  0.10, 'gold': -0.01, 'vol': 0.12},
-    'boom':    {'stocks':  0.22, 'gold': -0.02, 'vol': 0.20},
+# ── Heuristic tables ────────────────────────────────────────────────────
+_REGIME_BASE = {
+    'crash':   {'stocks': -0.22, 'gold':  0.12, 'volatility': 0.45},
+    'bear':    {'stocks': -0.08, 'gold':  0.04, 'volatility': 0.28},
+    'neutral': {'stocks':  0.02, 'gold':  0.01, 'volatility': 0.15},
+    'bull':    {'stocks':  0.10, 'gold': -0.01, 'volatility': 0.12},
+    'boom':    {'stocks':  0.22, 'gold': -0.02, 'volatility': 0.20},
 }
-
-_REGIME_PROBS = {
-    'normal':           [0.05, 0.15, 0.45, 0.25, 0.10],
-    'financial_crisis': [0.20, 0.35, 0.30, 0.12, 0.03],
-    'hyperinflation':   [0.08, 0.20, 0.35, 0.28, 0.09],
-    'tech_boom':        [0.02, 0.08, 0.30, 0.35, 0.25],
-    'war_economy':      [0.12, 0.25, 0.40, 0.18, 0.05],
+_CRISIS_PROBS = {
+    'normal':           {'crash':0.05,'bear':0.15,'neutral':0.45,'bull':0.25,'boom':0.10},
+    'financial_crisis': {'crash':0.22,'bear':0.33,'neutral':0.28,'bull':0.12,'boom':0.05},
+    'hyperinflation':   {'crash':0.08,'bear':0.20,'neutral':0.35,'bull':0.28,'boom':0.09},
+    'tech_boom':        {'crash':0.02,'bear':0.08,'neutral':0.28,'bull':0.37,'boom':0.25},
+    'war_economy':      {'crash':0.12,'bear':0.28,'neutral':0.38,'bull':0.17,'boom':0.05},
 }
 
 
-def predict_market_regime(
-    crisis_pack: str = 'normal',
-    recent_return_pct: float = 0.0,
-    current_volatility: float = 0.15,
-    quarter: int = 1,
-) -> dict:
-    """
-    Predict market regime and expected returns for a simulation quarter.
-    Uses ML model if available, otherwise uses calibrated heuristics.
-    """
-    if _models_available and _prediction_engine is not None:
+def predict_market_regime(crisis_pack='normal', recent_return_pct=0.0,
+                          current_volatility=0.15, quarter=1,
+                          news_sentiment=0.0, n_positive_articles=0,
+                          n_negative_articles=0) -> dict:
+    if _market_model is not None:
         try:
-            features = {
-                'ret_1d':       recent_return_pct / 60,
-                'ret_5d':       recent_return_pct / 12,
-                'ret_20d':      recent_return_pct,
-                'vol_20':       current_volatility,
-                'vol_ratio':    1.0,
-                'rsi':          50.0 + recent_return_pct * 200,
-                'bb_pos':       0.5 + recent_return_pct * 2,
-                'macd':         recent_return_pct * 10,
-                'macd_hist':    recent_return_pct * 5,
-                'trend_strength': max(0, min(1, 0.5 + recent_return_pct * 3)),
-                'above_50sma':  1 if recent_return_pct > 0 else 0,
-                'above_200sma': 1 if recent_return_pct > 0.05 else 0,
-                'quarter_num':  ((quarter - 1) % 4) + 1,
+            feat = {
+                'ret_1d': recent_return_pct/60, 'ret_5d': recent_return_pct/12,
+                'ret_10d': recent_return_pct/6, 'ret_20d': recent_return_pct,
+                'rsi': float(np.clip(50+recent_return_pct*300, 5, 95)),
+                'vol_20': current_volatility, 'vol_60': current_volatility*0.9,
+                'vol_ratio': 1.0, 'bb_pos': 0.5+recent_return_pct*2,
+                'bb_width': current_volatility*0.8, 'macd': recent_return_pct*8,
+                'macd_hist': recent_return_pct*4,
+                'trend_strength': max(0, min(1, 0.5+recent_return_pct*3)),
+                'above_50sma': int(recent_return_pct > 0),
+                'above_200sma': int(recent_return_pct > 0.05),
+                'mean_sentiment': news_sentiment,
+                'n_articles': n_positive_articles+n_negative_articles,
+                'pct_positive': n_positive_articles/max(n_positive_articles+n_negative_articles,1),
+                'pct_negative': n_negative_articles/max(n_positive_articles+n_negative_articles,1),
+                'market_mean_sentiment': news_sentiment,
+                'is_crisis_period': 1 if crisis_pack in ('financial_crisis','war_economy') else 0,
+                'n_assets_down': 2 if crisis_pack in ('financial_crisis','war_economy') else 0,
+                'quarter_num': ((quarter-1)%4)+1,
             }
-            return _prediction_engine.predict(features)
+            news_feat = {
+                'mean_sentiment': news_sentiment, 'std_sentiment': 0.2,
+                'n_articles': n_positive_articles+n_negative_articles,
+                'pct_positive': n_positive_articles/max(n_positive_articles+n_negative_articles,1),
+                'pct_negative': n_negative_articles/max(n_positive_articles+n_negative_articles,1),
+                'sentiment_mom': news_sentiment*0.3,
+                'market_mean_sentiment': news_sentiment,
+                'ret_1d': recent_return_pct/60, 'vol_20': current_volatility,
+            }
+            result = _market_model.predict(feat, news_features=news_feat)
+            # Crisis modifier
+            if crisis_pack == 'financial_crisis':
+                result['predicted_stock_return'] = min(result['predicted_stock_return'],0.01)*1.3
+                result['crash_prob'] = min(1.0, result.get('crash_prob',0)*1.5)
+            elif crisis_pack == 'hyperinflation':
+                result['predicted_gold_return'] += 0.06
+            elif crisis_pack == 'tech_boom':
+                result['predicted_stock_return'] *= 1.4
+            elif crisis_pack == 'war_economy':
+                result['predicted_gold_return'] += 0.04
+                result['predicted_stock_return'] *= 0.85
+            return result
         except Exception as e:
-            print(f"⚠️  ML prediction failed ({e}), using heuristic")
+            print(f"⚠  MarketModel.predict failed ({e}) — using heuristic")
 
-    # ── Heuristic fallback ──
-    probs = _REGIME_PROBS.get(crisis_pack, _REGIME_PROBS['normal'])
-    regimes = ['crash', 'bear', 'neutral', 'bull', 'boom']
-
-    # Adjust probs based on recent performance
-    adjusted = list(probs)
-    if recent_return_pct > 0.10:
-        adjusted[4] *= 1.5; adjusted[0] *= 0.5
-    elif recent_return_pct < -0.10:
-        adjusted[0] *= 1.8; adjusted[4] *= 0.3
-    total = sum(adjusted)
-    adjusted = [p / total for p in adjusted]
-
-    regime = random.choices(regimes, weights=adjusted)[0]
-    base = _REGIME_RETURNS[regime]
-    noise = base['vol'] * 0.3
-
+    # Heuristic
+    probs_d = _CRISIS_PROBS.get(crisis_pack, _CRISIS_PROBS['normal'])
+    regimes, weights = list(probs_d.keys()), list(probs_d.values())
+    adj = list(weights)
+    if recent_return_pct > 0.12:   adj[4]*=1.6; adj[0]*=0.4
+    elif recent_return_pct<-0.12:  adj[0]*=2.0; adj[4]*=0.3
+    if news_sentiment > 0.3:       adj[3]*=1.3; adj[4]*=1.2
+    elif news_sentiment < -0.3:    adj[0]*=1.3; adj[1]*=1.2
+    total = sum(adj)
+    adj   = [w/total for w in adj]
+    regime = random.choices(regimes, weights=adj)[0]
+    base   = _REGIME_BASE[regime]
+    noise  = base['volatility'] * 0.3
     return {
-        'regime':                 regime,
-        'bull_prob':              adjusted[3] + adjusted[4],
-        'bear_prob':              adjusted[0] + adjusted[1],
-        'sentiment':              round(random.gauss(base['stocks'] * 3, 0.2), 4),
-        'predicted_stock_return': round(base['stocks'] + random.gauss(0, noise), 4),
-        'predicted_gold_return':  round(base['gold']   + random.gauss(0, noise * 0.5), 4),
-        'predicted_volatility':   round(max(0.05, base['vol'] + random.gauss(0, 0.05)), 4),
+        'regime': regime,
+        'bull_prob':  round(adj[3]+adj[4], 4),
+        'bear_prob':  round(adj[0]+adj[1], 4),
+        'crash_prob': round(adj[0], 4),
+        'vol_regime': 'high' if current_volatility > 0.25 else 'low',
+        'predicted_stock_return': round(base['stocks']+random.gauss(0,noise), 4),
+        'predicted_gold_return':  round(base['gold']  +random.gauss(0,noise*0.5), 4),
+        'predicted_volatility':   round(max(0.05,base['volatility']+random.gauss(0,0.04)), 4),
+        'news_impact': round(news_sentiment*0.05, 4),
     }
 
 
 def score_investor_behavior(behavior_log: list) -> dict:
-    """
-    Score investor behavior using ML behavioral scorer.
-    Falls back to rule-based scoring if model unavailable.
-    """
-    if _models_available and _behavioral_scorer is not None:
+    if _behavior_model is not None:
         try:
-            return _behavioral_scorer.score_behavior(behavior_log)
-        except Exception:
-            pass
+            return _behavior_model.score_behavior_log(behavior_log)
+        except Exception as e:
+            print(f"⚠  BehaviorModel.score failed ({e}) — using heuristic")
 
-    # Rule-based fallback
-    panic_sells  = sum(1 for e in behavior_log if e.get('action') == 'sell'      and e.get('market_sentiment') in ('crash','bear'))
-    fomo_buys    = sum(1 for e in behavior_log if e.get('action') == 'buy'        and e.get('market_sentiment') in ('boom','bull'))
-    leverage_cnt = sum(1 for e in behavior_log if e.get('action') == 'take_loan')
-    eth_viol     = sum(1 for e in behavior_log if not e.get('is_ethical', True))
-    crash_log    = [e for e in behavior_log if e.get('market_sentiment') in ('crash','bear')]
-    crash_holds  = sum(1 for e in crash_log if e.get('action') == 'hold')
-    resilience   = crash_holds / max(len(crash_log), 1)
+    if not behavior_log:
+        return _empty_report()
 
-    discipline = max(0, 100 - panic_sells * 15 - fomo_buys * 10)
-    ethical    = max(0, 100 - eth_viol * 20)
-    leverage_s = max(0, 100 - leverage_cnt * 12)
-    overall    = discipline * 0.4 + resilience * 100 * 0.3 + ethical * 0.2 + leverage_s * 0.1
+    n           = len(behavior_log)
+    panic_sells = sum(1 for e in behavior_log if e.get('action')=='sell' and e.get('market_sentiment') in ('crash','bear'))
+    fomo_buys   = sum(1 for e in behavior_log if e.get('action')=='buy'  and e.get('market_sentiment') in ('boom','bull'))
+    disc_holds  = sum(1 for e in behavior_log if e.get('action')=='hold' and e.get('market_sentiment') in ('crash','bear'))
+    leverages   = sum(1 for e in behavior_log if e.get('action')=='take_loan')
+    eth_viol    = sum(1 for e in behavior_log if not e.get('is_ethical', True))
+    crash_total = sum(1 for e in behavior_log if e.get('market_sentiment') in ('crash','bear'))
+    resilience  = disc_holds / max(crash_total, 1)
+
+    panic_index     = min(100, panic_sells*18 + eth_viol*5)
+    risk_appetite   = min(100, fomo_buys*12  + leverages*15)
+    discipline_score= max(0,   100 - panic_sells*15 - fomo_buys*10 - leverages*8 - eth_viol*12)
+
+    if resilience>0.75 and panic_sells<=1 and leverages<=1: ptype=3
+    elif panic_sells>3 and fomo_buys>3:  ptype=0
+    elif panic_sells>2:                   ptype=0
+    elif fomo_buys>2:                     ptype=1
+    elif leverages>3 or eth_viol>0:       ptype=4
+    else:                                 ptype=3
+
+    TYPES = {
+        0:('Panic Seller','You sell into lows and miss recoveries.',
+           ['Quick to cut losses'],['Misses recoveries','High costs'],
+           ['Set stop-losses pre-entry','Study crash recovery timelines']),
+        1:('FOMO Buyer','You chase prices and buy near tops.',
+           ['Participates in bull moves'],['Buys at peaks','Sharp drawdowns'],
+           ['Avoid buying after >20% weekly runs','Use dollar-cost averaging']),
+        2:('Overtrader','Too many trades destroy returns.',
+           ['Highly engaged'],['High costs','High taxes'],
+           ['Limit to 2 trades per week','Track all trade costs']),
+        3:('Disciplined Investor','You hold through volatility and compound.',
+           ['Low costs','Compounding benefits'],['May hold losers too long'],
+           ['Review holdings annually','Stay the course']),
+        4:('Speculative Trader','Short-term focus with elevated risk of ruin.',
+           ['Can exploit short-term edges'],['High tax burden','Ruin risk'],
+           ['Cap speculative capital at 20%','Track win rate rigorously']),
+    }
+    name,desc,strengths,weaknesses,recs = TYPES[ptype]
+
+    def grade(s):
+        if s>=90:return'A+';
+        if s>=80:return'A';
+        if s>=70:return'B';
+        if s>=60:return'C';
+        if s>=50:return'D'
+        return'F'
 
     return {
-        'overall_score':    round(overall, 1),
-        'discipline_score': round(discipline, 1),
-        'resilience_score': round(resilience * 100, 1),
-        'ethical_score':    round(ethical, 1),
-        'leverage_score':   round(leverage_s, 1),
-        'panic_sells':      panic_sells,
-        'fomo_buys':        fomo_buys,
-        'leverage_count':   leverage_cnt,
-        'ethical_violations': eth_viol,
-        'crash_resilience': round(resilience, 3),
-        'transactions_analyzed': len(behavior_log),
+        'investor_type': ptype, 'investor_name': name, 'description': desc,
+        'strengths': strengths, 'weaknesses': weaknesses, 'recommendations': recs,
+        'panic_index': round(panic_index, 1),
+        'risk_appetite': round(risk_appetite, 1),
+        'discipline_score': round(discipline_score, 1),
+        'behavioral_stats': {
+            'total_decisions': n, 'panic_sells': panic_sells,
+            'fomo_buys': fomo_buys, 'disciplined_holds': disc_holds,
+            'leverage_events': leverages, 'ethical_violations': eth_viol,
+            'crash_resilience_pct': round(resilience*100, 1),
+        },
+        'score_grades': {
+            'panic_index': grade(100-panic_index),
+            'risk_appetite': grade(risk_appetite),
+            'discipline': grade(discipline_score),
+        },
+        'type_probabilities': {},
+    }
+
+
+def _empty_report():
+    return {
+        'investor_type':3,'investor_name':'No Data',
+        'description':'Complete at least one quarter to get a profile.',
+        'strengths':[],'weaknesses':[],'recommendations':[],
+        'panic_index':50.0,'risk_appetite':50.0,'discipline_score':50.0,
+        'behavioral_stats':{},'score_grades':{},'type_probabilities':{},
     }
 
 
 def get_model_status() -> dict:
     return {
-        'models_loaded':  _models_available,
-        'model_dir':      str(MODEL_DIR),
-        'metadata':       _metadata,
-        'fallback_active': not _models_available,
+        'market_model_loaded':   _market_model is not None,
+        'behavior_model_loaded': _behavior_model is not None,
+        'model_dir': str(MODEL_DIR),
+        'market_metadata': _market_meta,
+        'behavior_metadata': _behavior_meta,
+        'fallback_active': not _models_loaded,
+        'datasets': (
+            _market_meta.get('datasets_used',[]) +
+            [_behavior_meta.get('dataset','')]
+        ) if _models_loaded else ['heuristic fallback'],
     }
