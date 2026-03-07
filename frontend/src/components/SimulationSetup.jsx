@@ -19,7 +19,7 @@ const CRISIS_ICONS = {
 
 const fmt = n => n >= 0 ? `$${n.toLocaleString()}` : `-$${Math.abs(n).toLocaleString()}`;
 
-export default function SimulationSetup({ onStart }) {
+export default function SimulationSetup({ onStart, onViewHistory }) {
   const { user } = useAuth();
   const [lifeModes, setLifeModes] = useState({});
   const [crisisPacks, setCrisisPacks] = useState({});
@@ -47,7 +47,8 @@ export default function SimulationSetup({ onStart }) {
       });
       onStart(data.simulation_id, data.session_key);
     } catch (e) {
-      setError(e.detail || 'Failed to start simulation.');
+      console.error('Start simulation error:', e);
+      setError(e.detail || e.message || JSON.stringify(e) || 'Failed to start simulation.');
       setLoading(false);
     }
   };
@@ -61,8 +62,19 @@ export default function SimulationSetup({ onStart }) {
       <div style={{ marginBottom: 48 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
           <div className="auth-logo" style={{ textAlign: 'left', margin: 0 }}>BANDERSNATCH</div>
-          <div style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-            Welcome, <span style={{ color: 'var(--accent)' }}>{user?.name}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+            <div style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
+              Welcome, <span style={{ color: 'var(--accent)' }}>{user?.name}</span>
+            </div>
+            <button onClick={onViewHistory} style={{
+              background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8,
+              padding: '6px 12px', cursor: 'pointer', color: 'var(--text-secondary)',
+              fontFamily: 'var(--font-mono)', fontSize: '0.75rem', transition: 'var(--transition)',
+            }}
+            onMouseEnter={e => { e.target.style.borderColor = 'var(--accent)'; e.target.style.color = 'var(--accent)'; }}
+            onMouseLeave={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.color = 'var(--text-secondary)'; }}>
+              📊 View History
+            </button>
           </div>
         </div>
         <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '2.5rem', fontWeight: 800, marginBottom: 8 }}>
@@ -180,7 +192,20 @@ export default function SimulationSetup({ onStart }) {
                 <div style={{ color: 'var(--gold)', fontSize: '0.85rem' }}>{crisis.description}</div>
               </div>
 
-              {error && <div className="error-msg" style={{ marginBottom: 12 }}>{error}</div>}
+              {error && (
+                <div style={{
+                  background: 'var(--red-dim)',
+                  border: '1px solid var(--red)',
+                  borderRadius: 8,
+                  padding: '12px 16px',
+                  marginBottom: 12,
+                  color: 'var(--red)',
+                  fontSize: '0.85rem',
+                  fontFamily: 'var(--font-mono)',
+                }}>
+                  {error}
+                </div>
+              )}
 
               <button className="btn btn-primary btn-lg w-full" onClick={handleStart} disabled={loading}>
                 {loading ? <><span className="spinner" /> Initializing…</> : `Launch Simulation →`}

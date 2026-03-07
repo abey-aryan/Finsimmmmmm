@@ -3,6 +3,7 @@ import Dashboard from './components/Dashboard';
 import Login from './components/Login';
 import Register from './components/Register';
 import SimulationSetup from './components/SimulationSetup';
+import SimulationHistory from './components/SimulationHistory';
 import './styles/global.css';
 
 // Auth Context
@@ -31,7 +32,7 @@ export function apiCall(endpoint, options = {}) {
 
 export default function App() {
   const [user, setUser] = useState(null);
-  const [view, setView] = useState('login'); // login | register | setup | dashboard
+  const [view, setView] = useState('login'); // login | register | setup | history | dashboard
   const [simulationId, setSimulationId] = useState(null);
   const [sessionKey, setSessionKey] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -41,9 +42,13 @@ export default function App() {
     if (token) {
       apiCall('/auth/me')
         .then(u => { setUser(u); setView('setup'); })
-        .catch(() => { localStorage.removeItem('fb_token'); })
+        .catch(() => { 
+          localStorage.removeItem('fb_token');
+          setView('login');
+        })
         .finally(() => setLoading(false));
     } else {
+      setView('login');
       setLoading(false);
     }
   }, []);
@@ -88,7 +93,10 @@ export default function App() {
           <Register onRegister={login} onLogin={() => setView('login')} />
         )}
         {view === 'setup' && user && (
-          <SimulationSetup onStart={startSim} />
+          <SimulationSetup onStart={startSim} onViewHistory={() => setView('history')} />
+        )}
+        {view === 'history' && user && (
+          <SimulationHistory onSelect={startSim} onExit={() => setView('setup')} />
         )}
         {view === 'dashboard' && user && simulationId && (
           <Dashboard
