@@ -21,6 +21,7 @@ from models import (
 )
 from simulation_engine import SimulationEngine, LIFE_MODE_CONFIG, CRISIS_PACK_CONFIG, StockHolding, GOLD_PRICE_PER_OZ
 from balance_sheet import generate_balance_sheet, generate_investor_personality_report
+from ml_loader import score_investor_behavior
 from fraud_detection import FraudDetectionSystem, FRAUD_ACTIONS
 from tax_engine import TaxEngine
 from pydantic import BaseModel, EmailStr
@@ -93,9 +94,11 @@ class UserAction(BaseModel):
 
 class ProcessQuarterRequest(BaseModel):
     simulation_id: int
-    actions: list[UserAction] = []
+    actions: list = []
     life_event_responses: dict = {}
     fraud_action: Optional[dict] = None
+    scam_response: Optional[dict] = None
+    quiz_answer: Optional[int] = None
 
 
 # ─── Auth Helpers ──────────────────────────────────────────────────────────
@@ -336,16 +339,19 @@ def process_quarter(
     active_fraud_systems[session_key] = fraud_system
 
     # Convert actions
-    actions = [a.dict() for a in req.actions]
+    actions = [a if isinstance(a, dict) else a.dict() for a in req.actions]
 
     # Process quarter
     result = engine.process_quarter(
         user_actions=actions,
         life_event_response=req.life_event_responses,
         fraud_action=req.fraud_action,
+        scam_response=req.scam_response,
+        quiz_answer=req.quiz_answer,
     )
 
-    result_dict = result.to_dict()
+    # result.to_dict() is the base; process_quarter already enriched it in engine.history
+    result_dict = engine.history[-1] if engine.history else result.to_dict()
 
     # Generate balance sheet
     balance_sheet = generate_balance_sheet(result_dict, current_user.name, sim.life_mode)
@@ -479,7 +485,30 @@ def end_simulation(
         history = []
         metrics = {}
 
+    # Build behavior_log for ML scorer (each quarter's primary action)
+    behavior_log = []
+    for h in engine.history if engine else []:
+        behavior_log.append({
+            "action": h.get("user_primary_action", "hold"),
+            "market_sentiment": h.get("market_conditions", {}).get("sentiment", "neutral"),
+            "is_ethical": (metrics.get("ethical_violations", 0) == 0),
+            "quarter_pnl": h.get("quarterly_pnl", 0),
+        })
+    # score_investor_behavior uses behavior_model.pkl if loaded, else heuristic
+    ml_report = score_investor_behavior(behavior_log)
+    # generate_investor_personality_report for personality/description fields
     report = generate_investor_personality_report(metrics, history)
+    # Merge ML behavioral scores into personality report
+    report["panic_index"]      = ml_report.get("panic_index", 50)
+    report["risk_appetite"]    = ml_report.get("risk_appetite", 50)
+    report["discipline_score"] = ml_report.get("discipline_score", 50)
+    report["behavioral_stats"] = ml_report.get("behavioral_stats", {})
+    report["score_grades"]     = ml_report.get("score_grades", {})
+    report["ml_investor_name"] = ml_report.get("investor_name", "")
+    report["ml_description"]   = ml_report.get("description", "")
+    report["ml_strengths"]     = ml_report.get("strengths", [])
+    report["ml_weaknesses"]    = ml_report.get("weaknesses", [])
+    report["ml_recommendations"] = ml_report.get("recommendations", [])
     tax_engine = TaxEngine()
     quarters = db.query(QuarterRecord).filter(QuarterRecord.simulation_id == simulation_id).all()
     total_tax = sum(q.tax_paid for q in quarters)
@@ -594,6 +623,41 @@ def get_leaderboard(
 
 
 # ─── Health Check ──────────────────────────────────────────────────────────
+
+
+@app.get("/api/simulation/public")
+def get_public_simulations(db: Session = Depends(get_db)):
+    """Spectator mode — return summary of recent active simulations (no auth required)"""
+    active_sims = db.query(Simulation).filter(
+        Simulation.is_active == True
+    ).order_by(Simulation.created_at.desc()).limit(20).all()
+
+    results = []
+    for sim in active_sims:
+        user = db.query(User).filter(User.id == sim.user_id).first()
+        last_qr = db.query(QuarterRecord).filter(
+            QuarterRecord.simulation_id == sim.id
+        ).order_by(QuarterRecord.id.desc()).first()
+
+        net_worth = last_qr.net_worth if last_qr else (sim.initial_cash + sim.initial_stocks_value)
+        initial_nw = sim.initial_cash + sim.initial_stocks_value - sim.initial_debt
+        total_return = ((net_worth - initial_nw) / max(abs(initial_nw), 1)) * 100 if initial_nw != 0 else 0
+
+        results.append({
+            "id": sim.id,
+            "username": user.name if user else "Anonymous",
+            "life_mode": sim.life_mode,
+            "current_quarter": sim.current_quarter,
+            "net_worth": round(net_worth, 0),
+            "initial_net_worth": round(initial_nw, 0),
+            "total_return": round(total_return, 2),
+            "is_active": sim.is_active,
+            "sentiment": last_qr.market_sentiment if last_qr else "neutral",
+            "last_action": None,
+        })
+
+    return {"simulations": results}
+
 @app.get("/api/health")
 def health():
     return {"status": "ok", "version": "1.0.0", "service": "Finance Bandersnatch"}

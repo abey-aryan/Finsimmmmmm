@@ -6,7 +6,10 @@ const SENTIMENT_COLORS = {
   bull: 'var(--green)', boom: '#00ffaa',
 };
 
-export default function DecisionPanel({ simulationId, quarterResult, pendingLifeEvents, onProcessQuarter, processing }) {
+export default function DecisionPanel({
+  simulationId, quarterResult, pendingLifeEvents,
+  onProcessQuarter, processing, initialState
+}) {
   const [actions, setActions] = useState([]);
   const [lifeEventResponses, setLifeEventResponses] = useState({});
   const [fraudActions, setFraudActions] = useState([]);
@@ -15,130 +18,149 @@ export default function DecisionPanel({ simulationId, quarterResult, pendingLife
   const [activeLifeEvents, setActiveLifeEvents] = useState(pendingLifeEvents || []);
   const [liveStocks, setLiveStocks] = useState(null);
 
-  // action builder state
   const [actionType, setActionType] = useState('buy');
   const [assetType, setAssetType] = useState('stocks');
   const [selectedTicker, setSelectedTicker] = useState('AAPL');
-  const [inputMode, setInputMode] = useState('shares'); // 'shares' | 'dollars'
+  const [inputMode, setInputMode] = useState('shares');
   const [inputValue, setInputValue] = useState('');
 
   useEffect(() => { setActiveLifeEvents(pendingLifeEvents || []); }, [pendingLifeEvents]);
+
   useEffect(() => {
-    apiCall('/fraud/actions')
-      .then(d => setFraudActions(d.fraud_actions || []))
-      .catch(e => console.error('Failed to load fraud actions:', e));
+    apiCall('/fraud/actions').then(d => setFraudActions(d.fraud_actions || [])).catch(() => {});
   }, []);
 
   useEffect(() => {
     if (!simulationId) return;
-    const fetchStocks = () => {
-      apiCall(`/simulation/${simulationId}/stocks`).then(d => setLiveStocks(d)).catch(() => {});
-    };
-    fetchStocks();
-    const interval = setInterval(fetchStocks, 15000); // refresh every 15s
-    return () => clearInterval(interval);
+    const fetch_ = () => apiCall(`/simulation/${simulationId}/stocks`).then(d => setLiveStocks(d)).catch(() => {});
+    fetch_();
+    const id = setInterval(fetch_, 15000);
+    return () => clearInterval(id);
   }, [simulationId]);
 
   const sentiment = quarterResult?.market_conditions?.sentiment || 'neutral';
-  const portfolio = quarterResult?.portfolio || liveStocks;
-  const holdings = liveStocks?.holdings || portfolio?.stock_holdings || {};
-  const stockUniverse = liveStocks?.stock_universe || {};
-  const goldPriceOz = liveStocks?.gold_price_per_oz || 1950;
-  const goldOz = portfolio?.gold_oz || 0;
-  const availableCash = portfolio?.cash || 0;
+
+  // ── Portfolio values: liveStocks is freshest, fall back to quarterResult, then initialState (Q1 fix) ──
+  const portfolioRaw =
+    liveStocks                              // after first poll
+    || quarterResult?.portfolio             // after first quarter processed
+    || initialState?.initial_portfolio;    // Q1: before any quarter has processed
+
+  const availableCash    = portfolioRaw?.cash ?? 0;
+  const goldPriceOz      = liveStocks?.gold_price_per_oz ?? portfolioRaw?.gold_price_per_oz ?? 1950;
+  const goldOz           = portfolioRaw?.gold_oz ?? 0;
+  const loans            = portfolioRaw?.loans ?? 0;
+  const longTermDebt     = portfolioRaw?.debt ?? 0;
+  const totalDebt        = loans + longTermDebt;
+  const holdings         = liveStocks?.holdings ?? portfolioRaw?.stock_holdings ?? {};
+  const stockUniverse    = liveStocks?.stock_universe ?? {};
 
   const currentPrice = assetType === 'gold'
     ? goldPriceOz
-    : (liveStocks?.stock_prices?.[selectedTicker] || stockUniverse[selectedTicker]?.current_price || 0);
+    : (liveStocks?.stock_prices?.[selectedTicker] ?? stockUniverse[selectedTicker]?.current_price ?? 0);
 
   const sharesOwned = assetType === 'stocks'
-    ? (holdings[selectedTicker]?.shares || 0)
+    ? (holdings[selectedTicker]?.shares ?? 0)
     : goldOz;
 
-  // Compute what the input means
-  const parsedInput = parseFloat(inputValue) || 0;
-  const sharesFromInput = inputMode === 'shares' ? parsedInput : Math.floor(parsedInput / currentPrice);
-  const dollarValue = inputMode === 'shares' ? parsedInput * currentPrice : parsedInput;
+  const parsedInput     = parseFloat(inputValue) || 0;
+  const sharesFromInput = inputMode === 'shares' ? parsedInput : Math.floor(parsedInput / (currentPrice || 1));
+  const dollarValue     = inputMode === 'shares' ? parsedInput * currentPrice : parsedInput;
+  const maxBuyShares    = currentPrice > 0 ? Math.floor(availableCash / currentPrice) : 0;
 
-  const maxBuyShares = currentPrice > 0 ? Math.floor(availableCash / currentPrice) : 0;
+  const isDebtAction = actionType === 'take_loan' || actionType === 'repay_debt';
 
   const addAction = () => {
     if (actionType === 'hold') {
       setActions(p => [...p, { action: 'hold', asset_type: 'stocks', amount: 0 }]);
-      setInputValue('');
-      return;
+      setInputValue(''); return;
     }
-    if (actionType === 'take_loan' || actionType === 'repay_debt') {
+    if (actionType === 'take_loan') {
       const dollars = parseFloat(inputValue);
       if (!dollars || dollars <= 0) return;
-      setActions(p => [...p, { action: actionType, asset_type: 'debt', amount: dollars }]);
-      setInputValue('');
-      return;
+      setActions(p => [...p, { action: 'take_loan', asset_type: 'debt', amount: dollars }]);
+      setInputValue(''); return;
     }
-
+    if (actionType === 'repay_debt') {
+      const dollars = parseFloat(inputValue);
+      if (!dollars || dollars <= 0) return;
+      if (dollars > availableCash) { alert(`Only $${fmt(availableCash)} cash available`); return; }
+      if (dollars > totalDebt)     { alert(`Total debt is only $${fmt(totalDebt)}`); return; }
+      setActions(p => [...p, { action: 'repay_debt', asset_type: 'debt', amount: dollars }]);
+      setInputValue(''); return;
+    }
     if (assetType === 'other') {
       const dollars = parseFloat(inputValue);
       if (!dollars || dollars <= 0) return;
       setActions(p => [...p, { action: actionType, asset_type: 'other', amount: dollars }]);
-      setInputValue('');
-      return;
+      setInputValue(''); return;
     }
-
     if (sharesFromInput <= 0) return;
     if (actionType === 'sell' && sharesFromInput > sharesOwned) {
       alert(`You only own ${sharesOwned.toFixed(4)} ${assetType === 'gold' ? 'oz' : 'shares'}`);
       return;
     }
-
-    const newAction = {
-      action: actionType,
-      asset_type: assetType,
-      amount: dollarValue,
+    setActions(p => [...p, {
+      action: actionType, asset_type: assetType, amount: dollarValue,
       ticker: assetType === 'stocks' ? selectedTicker : undefined,
       shares: sharesFromInput,
-    };
-    setActions(p => [...p, newAction]);
+    }]);
     setInputValue('');
   };
 
   const removeAction = idx => setActions(p => p.filter((_, i) => i !== idx));
 
   const handleSubmit = () => {
-    const actionsToSend = actions.length > 0 ? actions : [{ action: 'hold', asset_type: 'stocks', amount: 0 }];
-    onProcessQuarter(actionsToSend, lifeEventResponses, selectedFraud ? { action_id: selectedFraud } : null);
-    setActions([]);
-    setSelectedFraud(null);
+    const toSend = actions.length > 0 ? actions : [{ action: 'hold', asset_type: 'stocks', amount: 0 }];
+    onProcessQuarter(toSend, lifeEventResponses, selectedFraud ? { action_id: selectedFraud } : null);
+    setActions([]); setSelectedFraud(null);
   };
 
+  const fmt = n => (n ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
   const riskColor = r => r === 'very_high' ? 'var(--red)' : r === 'high' ? '#ff8c00' : r === 'medium' ? 'var(--gold)' : '#84cc16';
 
-  const fmt = n => n?.toLocaleString(undefined, { maximumFractionDigits: 2 }) || '0';
-  const fmtPct = n => n >= 0 ? `+${n.toFixed(2)}%` : `${n.toFixed(2)}%`;
+  // Penalties from last quarter's fraud_events
+  const penalties = (quarterResult?.fraud_events ?? []).filter(f => f.detected && f.penalty > 0);
 
   return (
     <div className="fade-in" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
 
-      {/* ── LEFT: Action Builder ── */}
+      {/* ── LEFT: Builder ── */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
 
-        {/* Market context banner */}
+        {/* Context banner: cash + debt */}
         <div className="card" style={{ padding: '12px 16px', borderColor: `${SENTIMENT_COLORS[sentiment]}44` }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', color: 'var(--text-muted)' }}>MARKET</div>
-            <span style={{ color: SENTIMENT_COLORS[sentiment], fontFamily: 'var(--font-mono)', fontSize: '0.8rem', fontWeight: 700 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: 'var(--text-muted)' }}>CONTEXT</span>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem', fontWeight: 700, color: SENTIMENT_COLORS[sentiment] }}>
               {sentiment.toUpperCase()}
             </span>
           </div>
-          <div style={{ display: 'flex', gap: 20, marginTop: 6 }}>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem' }}>
-              <span style={{ color: 'var(--text-muted)' }}>CASH </span>
-              <span style={{ color: 'var(--accent)' }}>${fmt(availableCash)}</span>
-            </div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem' }}>
-              <span style={{ color: 'var(--text-muted)' }}>GOLD </span>
-              <span style={{ color: 'var(--gold)' }}>{goldOz.toFixed(2)}oz @ ${fmt(goldPriceOz)}</span>
-            </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: totalDebt > 0 ? 10 : 0 }}>
+            {[
+              { label: 'CASH',       val: `$${fmt(availableCash)}`,   color: 'var(--accent)' },
+              { label: 'GOLD',       val: `${goldOz.toFixed(1)} oz`,  color: 'var(--gold)' },
+              { label: 'TOTAL DEBT', val: `$${fmt(totalDebt)}`,       color: totalDebt > 0 ? 'var(--red)' : 'var(--green)' },
+            ].map(({ label, val, color }) => (
+              <div key={label}>
+                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6rem', color: 'var(--text-muted)', marginBottom: 2 }}>{label}</div>
+                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.85rem', fontWeight: 700, color }}>{val}</div>
+              </div>
+            ))}
           </div>
+          {/* Debt breakdown */}
+          {totalDebt > 0 && (
+            <div style={{ borderTop: '1px solid var(--border)', paddingTop: 8, display: 'flex', gap: 20 }}>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Loans: </span>
+                <span style={{ color: 'var(--red)' }}>${fmt(loans)}</span>
+              </span>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Long-term debt: </span>
+                <span style={{ color: 'var(--red)' }}>${fmt(longTermDebt)}</span>
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Action builder card */}
@@ -148,68 +170,116 @@ export default function DecisionPanel({ simulationId, quarterResult, pendingLife
           {/* Action type */}
           <div style={{ marginBottom: 14 }}>
             <div className="form-label">Action</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
-              {['buy', 'sell', 'hold', 'take_loan', 'repay_debt'].map(a => (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 6 }}>
+              {['buy','sell','hold','take_loan','repay_debt'].map(a => (
                 <button key={a} onClick={() => setActionType(a)} style={{
                   background: actionType === a ? 'var(--accent-dim)' : 'var(--bg-2)',
                   border: `1px solid ${actionType === a ? 'var(--accent)' : 'var(--border)'}`,
-                  borderRadius: 8, padding: '7px 4px', cursor: 'pointer',
+                  borderRadius: 8, padding: '7px 3px', cursor: 'pointer',
                   color: actionType === a ? 'var(--accent)' : 'var(--text-secondary)',
-                  fontFamily: 'var(--font-mono)', fontSize: '0.65rem', textTransform: 'uppercase',
-                }}>{a.replace('_', ' ')}</button>
+                  fontFamily: 'var(--font-mono)', fontSize: '0.6rem', textTransform: 'uppercase',
+                }}>{a.replace('_',' ')}</button>
               ))}
             </div>
           </div>
 
+          {/* Debt panel: repay_debt and take_loan show full breakdown + quick buttons */}
+          {isDebtAction && (
+            <div style={{ marginBottom: 14, padding: 12, background: 'var(--bg-2)', borderRadius: 8, border: '1px solid var(--red)33' }}>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: 'var(--text-muted)', marginBottom: 8 }}>DEBT BREAKDOWN</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 10 }}>
+                {[
+                  { label: 'Short-term loans', val: loans },
+                  { label: 'Long-term debt', val: longTermDebt },
+                  { label: 'Total', val: totalDebt, bold: true },
+                ].map(({ label, val, bold }) => (
+                  <div key={label} style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'var(--font-mono)', fontSize: '0.74rem', ...(bold ? { borderTop: '1px solid var(--border)', paddingTop: 5 } : {}) }}>
+                    <span style={{ color: bold ? 'var(--text-primary)' : 'var(--text-secondary)', fontWeight: bold ? 700 : 400 }}>{label}</span>
+                    <span style={{ color: val > 0 ? 'var(--red)' : 'var(--green)', fontWeight: bold ? 700 : 400 }}>${fmt(val)}</span>
+                  </div>
+                ))}
+              </div>
+
+              {actionType === 'repay_debt' && totalDebt > 0 && (
+                <>
+                  <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                    {[0.25, 0.5, 1.0].map(pct => {
+                      const amt = Math.min(Math.floor(totalDebt * pct), availableCash);
+                      return (
+                        <button key={pct} onClick={() => setInputValue(amt.toString())} style={{
+                          flex: 1, background: 'var(--bg-1)', border: '1px solid var(--border)',
+                          borderRadius: 6, padding: '4px', cursor: 'pointer',
+                          color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)', fontSize: '0.62rem',
+                        }}>Pay {pct*100}%</button>
+                      );
+                    })}
+                    <button onClick={() => setInputValue(Math.min(availableCash, totalDebt).toString())} style={{
+                      flex: 1, background: 'rgba(0,212,255,0.1)', border: '1px solid var(--accent)',
+                      borderRadius: 6, padding: '4px', cursor: 'pointer',
+                      color: 'var(--accent)', fontFamily: 'var(--font-mono)', fontSize: '0.62rem',
+                    }}>Max</button>
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.65rem', color: 'var(--text-muted)', padding: '5px 8px', background: 'rgba(255,69,96,0.05)', borderRadius: 5 }}>
+                    💡 Loans cleared first, then long-term debt
+                  </div>
+                </>
+              )}
+              {actionType === 'take_loan' && (
+                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.65rem', color: 'var(--gold)', padding: '5px 8px', background: 'rgba(251,191,36,0.05)', borderRadius: 5 }}>
+                  ⚠️ Max 50% of assets. Compounds as long-term debt each quarter.
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Asset selector */}
-          {!['hold', 'take_loan', 'repay_debt'].includes(actionType) && (
+          {!['hold','take_loan','repay_debt'].includes(actionType) && (
             <div style={{ marginBottom: 14 }}>
-              <div className="form-label">Asset Type</div>
+              <div className="form-label">Asset</div>
               <div style={{ display: 'flex', gap: 8 }}>
                 {[
                   { v: 'stocks', label: '📈 Stocks', color: 'var(--green)' },
-                  { v: 'gold', label: '🥇 Gold', color: 'var(--gold)' },
-                  { v: 'other', label: '🏗️ Alternatives', color: 'var(--purple)' },
+                  { v: 'gold',   label: '🥇 Gold',   color: 'var(--gold)' },
+                  { v: 'other',  label: '🏗️ Other',  color: 'var(--purple)' },
                 ].map(({ v, label, color }) => (
                   <button key={v} onClick={() => setAssetType(v)} style={{
-                    flex: 1, background: assetType === v ? `${color}22` : 'var(--bg-2)',
-                    border: `1px solid ${assetType === v ? color : 'var(--border)'}`,
-                    borderRadius: 8, padding: '8px', cursor: 'pointer',
-                    color: assetType === v ? color : 'var(--text-secondary)',
+                    flex: 1, borderRadius: 8, padding: '8px', cursor: 'pointer',
                     fontFamily: 'var(--font-mono)', fontSize: '0.7rem',
+                    background: assetType === v ? `${color}22` : 'var(--bg-2)',
+                    border: `1px solid ${assetType === v ? color : 'var(--border)'}`,
+                    color: assetType === v ? color : 'var(--text-secondary)',
                   }}>{label}</button>
                 ))}
               </div>
             </div>
           )}
 
-          {/* Ticker selector for stocks */}
-          {assetType === 'stocks' && !['hold', 'take_loan', 'repay_debt'].includes(actionType) && (
+          {/* Ticker grid for stocks */}
+          {assetType === 'stocks' && !['hold','take_loan','repay_debt'].includes(actionType) && (
             <div style={{ marginBottom: 14 }}>
               <div className="form-label">
-                Select Stock
-                {selectedTicker && currentPrice > 0 && (
-                  <span style={{ color: 'var(--accent)', marginLeft: 8, fontFamily: 'var(--font-mono)', fontSize: '0.72rem' }}>
+                Stock
+                {currentPrice > 0 && (
+                  <span style={{ color: 'var(--accent)', marginLeft: 8, fontFamily: 'var(--font-mono)', fontSize: '0.7rem' }}>
                     ${currentPrice.toFixed(2)}/share
                   </span>
                 )}
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 6 }}>
                 {Object.entries(stockUniverse).map(([ticker, info]) => {
                   const owned = holdings[ticker]?.shares || 0;
                   const price = info.current_price || info.base_price;
-                  const change = quarterResult?.market_conditions?.stock_price_changes?.[ticker] || 0;
                   return (
                     <button key={ticker} onClick={() => setSelectedTicker(ticker)}
-                      title={`${info.name} | ${info.sector} | ${owned > 0 ? `${owned} shares` : 'not owned'}`}
+                      title={`${info.name} | ${info.sector}`}
                       style={{
                         background: selectedTicker === ticker ? 'var(--accent-dim)' : owned > 0 ? 'rgba(0,212,255,0.05)' : 'var(--bg-2)',
                         border: `1px solid ${selectedTicker === ticker ? 'var(--accent)' : owned > 0 ? 'var(--accent)44' : 'var(--border)'}`,
                         borderRadius: 8, padding: '6px 4px', cursor: 'pointer', textAlign: 'center',
                       }}>
-                      <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', color: selectedTicker === ticker ? 'var(--accent)' : 'var(--text-primary)', fontWeight: 600 }}>{ticker}</div>
-                      <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.62rem', color: 'var(--text-muted)' }}>${price?.toFixed(0)}</div>
-                      {owned > 0 && <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6rem', color: 'var(--green)' }}>{owned.toFixed(1)}sh</div>}
+                      <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', fontWeight: 700, color: selectedTicker === ticker ? 'var(--accent)' : 'var(--text-primary)' }}>{ticker}</div>
+                      <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6rem', color: 'var(--text-muted)' }}>${price?.toFixed(0)}</div>
+                      {owned > 0 && <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.58rem', color: 'var(--green)' }}>{owned.toFixed(1)}sh</div>}
                     </button>
                   );
                 })}
@@ -221,23 +291,27 @@ export default function DecisionPanel({ simulationId, quarterResult, pendingLife
           {actionType !== 'hold' && (
             <div style={{ marginBottom: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <div className="form-label" style={{ marginBottom: 0 }}>Amount</div>
-                {assetType === 'stocks' && (
+                <div className="form-label" style={{ marginBottom: 0 }}>
+                  {isDebtAction ? 'Amount ($)' : assetType === 'gold' ? 'Ounces' : 'Amount'}
+                </div>
+                {assetType === 'stocks' && !isDebtAction && (
                   <div style={{ display: 'flex', gap: 4 }}>
-                    {['shares', 'dollars'].map(m => (
+                    {['shares','dollars'].map(m => (
                       <button key={m} onClick={() => setInputMode(m)} style={{
                         background: inputMode === m ? 'var(--accent-dim)' : 'var(--bg-2)',
                         border: `1px solid ${inputMode === m ? 'var(--accent)' : 'var(--border)'}`,
                         borderRadius: 6, padding: '3px 8px', cursor: 'pointer',
                         color: inputMode === m ? 'var(--accent)' : 'var(--text-muted)',
-                        fontFamily: 'var(--font-mono)', fontSize: '0.65rem',
+                        fontFamily: 'var(--font-mono)', fontSize: '0.62rem',
                       }}>{m}</button>
                     ))}
                   </div>
                 )}
               </div>
+
               <input className="form-input" type="number" min="0"
                 placeholder={
+                  isDebtAction ? 'Dollar amount...' :
                   assetType === 'gold' ? 'Oz of gold...' :
                   assetType === 'other' ? 'Dollar amount...' :
                   inputMode === 'shares' ? 'Number of shares...' : 'Dollar amount...'
@@ -245,70 +319,58 @@ export default function DecisionPanel({ simulationId, quarterResult, pendingLife
                 value={inputValue}
                 onChange={e => setInputValue(e.target.value)}
               />
-              {/* Live calculation preview */}
-              {parsedInput > 0 && assetType === 'stocks' && currentPrice > 0 && (
-                <div style={{ marginTop: 6, padding: '8px 12px', background: 'var(--bg-2)', borderRadius: 8, fontFamily: 'var(--font-mono)', fontSize: '0.72rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+
+              {/* Live preview for stock trades */}
+              {parsedInput > 0 && assetType === 'stocks' && !isDebtAction && currentPrice > 0 && (
+                <div style={{ marginTop: 6, padding: '8px 12px', background: 'var(--bg-2)', borderRadius: 8, fontFamily: 'var(--font-mono)', fontSize: '0.7rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                     <span>
                       {inputMode === 'shares'
-                        ? <><span style={{ color: 'var(--text-muted)' }}>Cost: </span><span style={{ color: 'var(--accent)' }}>${(parsedInput * currentPrice).toLocaleString(undefined, {maximumFractionDigits: 0})}</span></>
-                        : <><span style={{ color: 'var(--text-muted)' }}>Shares: </span><span style={{ color: 'var(--accent)' }}>{Math.floor(parsedInput / currentPrice)}</span></>
-                      }
+                        ? <><span style={{ color: 'var(--text-muted)' }}>Cost: </span><span style={{ color: 'var(--accent)' }}>${fmt(parsedInput * currentPrice)}</span></>
+                        : <><span style={{ color: 'var(--text-muted)' }}>Shares: </span><span style={{ color: 'var(--accent)' }}>{Math.floor(parsedInput / currentPrice)}</span></>}
                     </span>
                     {actionType === 'buy' && (
                       <span style={{ color: availableCash >= dollarValue ? 'var(--green)' : 'var(--red)' }}>
-                        {availableCash >= dollarValue ? '✓ Sufficient' : '✗ Insufficient'}
+                        {availableCash >= dollarValue ? '✓ OK' : '✗ Need more cash'}
+                      </span>
+                    )}
+                    {actionType === 'sell' && (
+                      <span style={{ color: sharesFromInput <= sharesOwned ? 'var(--green)' : 'var(--red)' }}>
+                        {sharesFromInput <= sharesOwned ? `✓ Own ${sharesOwned.toFixed(2)}` : `✗ Only ${sharesOwned.toFixed(2)}`}
                       </span>
                     )}
                   </div>
                   {actionType === 'buy' && (
-                    <div style={{ color: 'var(--text-secondary)', fontSize: '0.68rem', paddingTop: 6, borderTop: '1px solid var(--border)' }}>
-                      <div style={{ marginBottom: 4 }}>
-                        <span style={{ color: 'var(--text-muted)' }}>Current cash: </span>
-                        <span style={{ color: 'var(--accent)' }}>${availableCash.toLocaleString(undefined, {maximumFractionDigits: 0})}</span>
-                      </div>
-                      <div>
-                        <span style={{ color: 'var(--text-muted)' }}>Cash after: </span>
-                        <span style={{ color: availableCash >= dollarValue ? 'var(--green)' : 'var(--red)' }}>
-                          ${Math.max(0, availableCash - dollarValue).toLocaleString(undefined, {maximumFractionDigits: 0})}
-                        </span>
-                      </div>
+                    <div style={{ color: 'var(--text-muted)', fontSize: '0.65rem' }}>
+                      Cash remaining: <span style={{ color: availableCash >= dollarValue ? 'var(--green)' : 'var(--red)' }}>
+                        ${fmt(Math.max(0, availableCash - dollarValue))}
+                      </span>
                     </div>
-                  )}
-                  {actionType === 'sell' && assetType === 'stocks' && (
-                    <span style={{ color: sharesFromInput <= sharesOwned ? 'var(--green)' : 'var(--red)' }}>
-                      {sharesFromInput <= sharesOwned ? `✓ Own ${sharesOwned.toFixed(2)}` : `✗ Only own ${sharesOwned.toFixed(2)}`}
-                    </span>
                   )}
                 </div>
               )}
-              {/* Quick fill buttons */}
+
+              {/* Quick % buttons — sell */}
               {actionType === 'sell' && assetType === 'stocks' && sharesOwned > 0 && (
                 <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                   {[0.25, 0.5, 0.75, 1.0].map(pct => (
-                    <button key={pct} onClick={() => {
-                      const s = Math.floor(sharesOwned * pct * 100) / 100;
-                      setInputMode('shares');
-                      setInputValue(s.toString());
-                    }} style={{
+                    <button key={pct} onClick={() => { setInputMode('shares'); setInputValue((Math.floor(sharesOwned * pct * 100) / 100).toString()); }} style={{
                       flex: 1, background: 'var(--bg-2)', border: '1px solid var(--border)',
-                      borderRadius: 6, padding: '4px', cursor: 'pointer', color: 'var(--text-secondary)',
-                      fontFamily: 'var(--font-mono)', fontSize: '0.65rem',
+                      borderRadius: 6, padding: '4px', cursor: 'pointer',
+                      color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)', fontSize: '0.62rem',
                     }}>{pct * 100}%</button>
                   ))}
                 </div>
               )}
+
+              {/* Quick % buttons — buy */}
               {actionType === 'buy' && assetType === 'stocks' && maxBuyShares > 0 && (
                 <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                   {[0.1, 0.25, 0.5, 1.0].map(pct => (
-                    <button key={pct} onClick={() => {
-                      const s = Math.floor(maxBuyShares * pct);
-                      setInputMode('shares');
-                      setInputValue(s.toString());
-                    }} style={{
+                    <button key={pct} onClick={() => { setInputMode('shares'); setInputValue(Math.floor(maxBuyShares * pct).toString()); }} style={{
                       flex: 1, background: 'var(--bg-2)', border: '1px solid var(--border)',
-                      borderRadius: 6, padding: '4px', cursor: 'pointer', color: 'var(--text-secondary)',
-                      fontFamily: 'var(--font-mono)', fontSize: '0.65rem',
+                      borderRadius: 6, padding: '4px', cursor: 'pointer',
+                      color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)', fontSize: '0.62rem',
                     }}>{pct * 100}% cash</button>
                   ))}
                 </div>
@@ -319,20 +381,23 @@ export default function DecisionPanel({ simulationId, quarterResult, pendingLife
           <button className="btn btn-secondary w-full" onClick={addAction}>+ Add to Queue</button>
         </div>
 
-        {/* Action Queue */}
+        {/* Action queue */}
         {actions.length > 0 && (
           <div className="card">
             <div className="card-title" style={{ marginBottom: 12 }}>// Queue ({actions.length})</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {actions.map((a, i) => (
-                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: 'var(--bg-2)', borderRadius: 8 }}>
-                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem' }}>
-                    <span style={{ color: a.action === 'buy' ? 'var(--green)' : a.action === 'sell' ? 'var(--red)' : 'var(--accent)', textTransform: 'uppercase', marginRight: 8, fontWeight: 700 }}>{a.action}</span>
+                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 14px', background: 'var(--bg-2)', borderRadius: 8 }}>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.76rem' }}>
+                    <span style={{
+                      color: a.action === 'buy' ? 'var(--green)' : a.action === 'sell' ? 'var(--red)' : a.action === 'repay_debt' ? 'var(--gold)' : 'var(--accent)',
+                      textTransform: 'uppercase', marginRight: 8, fontWeight: 700,
+                    }}>{a.action.replace('_',' ')}</span>
                     {a.ticker && <span style={{ color: 'var(--accent)', marginRight: 6 }}>{a.ticker}</span>}
-                    {a.shares && <span style={{ color: 'var(--text-primary)', marginRight: 4 }}>{a.shares} shares</span>}
-                    {a.amount > 0 && <span style={{ color: 'var(--text-muted)' }}>(${a.amount.toLocaleString(undefined, {maximumFractionDigits:0})})</span>}
+                    {a.shares > 0 && <span style={{ color: 'var(--text-primary)', marginRight: 4 }}>{a.shares} {a.asset_type === 'gold' ? 'oz' : 'shares'}</span>}
+                    {a.amount > 0 && <span style={{ color: 'var(--text-muted)' }}>(${fmt(a.amount)})</span>}
                   </div>
-                  <button onClick={() => removeAction(i)} style={{ background: 'none', border: 'none', color: 'var(--red)', cursor: 'pointer', fontSize: '1.1rem', lineHeight: 1 }}>×</button>
+                  <button onClick={() => removeAction(i)} style={{ background: 'none', border: 'none', color: 'var(--red)', cursor: 'pointer', fontSize: '1.1rem' }}>×</button>
                 </div>
               ))}
             </div>
@@ -340,26 +405,48 @@ export default function DecisionPanel({ simulationId, quarterResult, pendingLife
         )}
       </div>
 
-      {/* ── RIGHT: Holdings + Life Events + Fraud + Submit ── */}
+      {/* ── RIGHT ── */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
 
-        {/* Live Holdings */}
-        {Object.keys(holdings).length > 0 && (
+        {/* ── Penalty alert from last quarter ── */}
+        {penalties.length > 0 && (
+          <div className="card" style={{ borderColor: 'var(--red)', background: 'rgba(255,69,96,0.04)' }}>
+            <div className="card-title" style={{ color: 'var(--red)', marginBottom: 12 }}>⚠️ Penalties Applied Last Quarter</div>
+            {penalties.map((f, i) => (
+              <div key={i} style={{ padding: '10px 12px', background: 'rgba(255,69,96,0.07)', borderRadius: 8, marginBottom: 8, fontFamily: 'var(--font-mono)', fontSize: '0.74rem' }}>
+                <div style={{ color: 'var(--red)', fontWeight: 700, marginBottom: 4 }}>{f.action_title}</div>
+                <div style={{ color: 'var(--text-secondary)', marginBottom: 6 }}>{f.narrative || f.outcome}</div>
+                <div style={{ color: 'var(--red)', fontWeight: 700 }}>Penalty deducted: -${fmt(f.penalty)}</div>
+                {f.consequences?.length > 0 && (
+                  <div style={{ marginTop: 6, color: '#ff8c00', fontSize: '0.68rem' }}>
+                    {f.consequences.map((c, j) => <div key={j}>• {c}</div>)}
+                  </div>
+                )}
+                {f.delayed_risk && (
+                  <div style={{ marginTop: 4, color: 'var(--gold)', fontSize: '0.68rem' }}>{f.delayed_risk}</div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Holdings */}
+        {(Object.keys(holdings).length > 0 || goldOz > 0) && (
           <div className="card">
-            <div className="card-title" style={{ marginBottom: 12 }}>// Current Holdings</div>
+            <div className="card-title" style={{ marginBottom: 12 }}>// Holdings</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {Object.entries(holdings).map(([ticker, h]) => (
                 <div key={ticker} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: 'var(--bg-2)', borderRadius: 8 }}>
                   <div>
                     <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--accent)', marginRight: 8 }}>{ticker}</span>
-                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', color: 'var(--text-muted)' }}>{h.shares?.toFixed(2) || 0} shares</span>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+                      {(h.shares ?? 0).toFixed(2)} sh @ ${(h.current_price ?? 0).toFixed(2)}
+                    </span>
                   </div>
                   <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: 'var(--text-primary)' }}>
-                      ${(h.current_value || 0).toLocaleString(undefined, {maximumFractionDigits:0})}
-                    </div>
-                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: (h.unrealized_gain || 0) >= 0 ? 'var(--green)' : 'var(--red)' }}>
-                      {(h.unrealized_gain || 0) >= 0 ? '+' : ''}${(h.unrealized_gain || 0).toLocaleString(undefined, {maximumFractionDigits:0})}
+                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem', color: 'var(--text-primary)' }}>${fmt(h.current_value)}</div>
+                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.65rem', color: (h.unrealized_gain ?? 0) >= 0 ? 'var(--green)' : 'var(--red)' }}>
+                      {(h.unrealized_gain ?? 0) >= 0 ? '+' : ''}${fmt(h.unrealized_gain)}
                     </div>
                   </div>
                 </div>
@@ -368,26 +455,24 @@ export default function DecisionPanel({ simulationId, quarterResult, pendingLife
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: 'var(--bg-2)', borderRadius: 8 }}>
                   <div>
                     <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--gold)', marginRight: 8 }}>GOLD</span>
-                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', color: 'var(--text-muted)' }}>{goldOz.toFixed(2)} oz</span>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: 'var(--text-muted)' }}>{goldOz.toFixed(2)} oz @ ${fmt(goldPriceOz)}</span>
                   </div>
-                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: 'var(--text-primary)' }}>
-                    ${(goldOz * goldPriceOz).toLocaleString(undefined, {maximumFractionDigits:0})}
-                  </div>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem', color: 'var(--text-primary)' }}>${fmt(goldOz * goldPriceOz)}</div>
                 </div>
               )}
             </div>
           </div>
         )}
 
-        {/* Life Events */}
+        {/* Life events */}
         {activeLifeEvents.length > 0 && (
           <div className="card" style={{ borderColor: 'var(--gold)44' }}>
-            <div className="card-title" style={{ marginBottom: 16, color: 'var(--gold)' }}>⚡ Life Events</div>
+            <div className="card-title" style={{ marginBottom: 12, color: 'var(--gold)' }}>⚡ Life Events</div>
             {activeLifeEvents.map(ev => (
               <div key={ev.id} style={{ marginBottom: 16 }}>
                 <div style={{ fontWeight: 600, marginBottom: 4 }}>{ev.title}</div>
-                <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: 8 }}>{ev.description}</div>
-                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem', color: ev.financial_impact < 0 ? 'var(--red)' : 'var(--green)', marginBottom: 10 }}>
+                <div style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', marginBottom: 8 }}>{ev.description}</div>
+                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: ev.financial_impact < 0 ? 'var(--red)' : 'var(--green)', marginBottom: 10 }}>
                   {ev.financial_impact < 0 ? '-' : '+'}${Math.abs(ev.financial_impact).toLocaleString()}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -397,8 +482,8 @@ export default function DecisionPanel({ simulationId, quarterResult, pendingLife
                       border: `1px solid ${lifeEventResponses[ev.id] === choice.id ? 'var(--accent)' : 'var(--border)'}`,
                       borderRadius: 8, padding: '10px 14px', cursor: 'pointer', textAlign: 'left',
                     }}>
-                      <div style={{ color: lifeEventResponses[ev.id] === choice.id ? 'var(--accent)' : 'var(--text-primary)', fontSize: '0.85rem', fontWeight: 500 }}>{choice.label}</div>
-                      <div style={{ color: 'var(--text-muted)', fontSize: '0.72rem', marginTop: 2 }}>{choice.consequence}</div>
+                      <div style={{ color: lifeEventResponses[ev.id] === choice.id ? 'var(--accent)' : 'var(--text-primary)', fontSize: '0.83rem', fontWeight: 500 }}>{choice.label}</div>
+                      <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem', marginTop: 2 }}>{choice.consequence}</div>
                     </button>
                   ))}
                 </div>
@@ -411,13 +496,13 @@ export default function DecisionPanel({ simulationId, quarterResult, pendingLife
         <div className="card" style={{ borderColor: 'var(--red)22' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <div className="card-title" style={{ color: 'var(--red)', marginBottom: 0 }}>// Grey Zone</div>
-            <button className="btn btn-ghost btn-sm" onClick={() => setShowFraudPanel(p => !p)} style={{ fontSize: '0.72rem', color: 'var(--red)' }}>
+            <button className="btn btn-ghost btn-sm" onClick={() => setShowFraudPanel(p => !p)} style={{ fontSize: '0.7rem', color: 'var(--red)' }}>
               {showFraudPanel ? 'Hide' : 'Show'}
             </button>
           </div>
           {showFraudPanel && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', fontStyle: 'italic', marginBottom: 4 }}>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.72rem', fontStyle: 'italic', marginBottom: 4 }}>
                 ⚠️ High audit risk. Educational purposes only.
               </div>
               {fraudActions.map(fa => (
@@ -427,12 +512,16 @@ export default function DecisionPanel({ simulationId, quarterResult, pendingLife
                   borderRadius: 8, padding: '10px 14px', cursor: 'pointer', textAlign: 'left',
                 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <span style={{ color: 'var(--text-primary)', fontSize: '0.82rem', fontWeight: 500 }}>{fa.title}</span>
-                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.65rem', color: riskColor(fa.risk_level), border: `1px solid ${riskColor(fa.risk_level)}44`, borderRadius: 4, padding: '2px 5px' }}>
+                    <span style={{ color: 'var(--text-primary)', fontSize: '0.8rem', fontWeight: 500 }}>{fa.title}</span>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.62rem', color: riskColor(fa.risk_level), border: `1px solid ${riskColor(fa.risk_level)}44`, borderRadius: 4, padding: '2px 5px' }}>
                       {fa.risk_level?.toUpperCase()}
                     </span>
                   </div>
-                  <div style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>{fa.description}</div>
+                  <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem', marginBottom: 4 }}>{fa.description}</div>
+                  <div style={{ display: 'flex', gap: 16 }}>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.65rem', color: 'var(--green)' }}>{fa.financial_benefit_hint}</span>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.65rem', color: 'var(--red)' }}>{fa.audit_probability_hint}</span>
+                  </div>
                 </button>
               ))}
             </div>
@@ -442,7 +531,7 @@ export default function DecisionPanel({ simulationId, quarterResult, pendingLife
         {/* Submit */}
         <div className="card" style={{ borderColor: 'var(--green)22' }}>
           <div className="card-title" style={{ marginBottom: 10 }}>// Advance Quarter</div>
-          <div style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', marginBottom: 14 }}>
+          <div style={{ color: 'var(--text-secondary)', fontSize: '0.76rem', marginBottom: 14 }}>
             {actions.length === 0 ? 'No actions — will HOLD all positions.' : `${actions.length} action(s) queued.`}
             {selectedFraud && <span style={{ color: 'var(--red)' }}> + grey-zone action.</span>}
           </div>

@@ -1,287 +1,307 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { apiCall, useAuth } from '../App';
 import Portfolio from './Portfolio';
-import QuarterReport from './QuarterReport';
 import DecisionPanel from './DecisionPanel';
 import WealthChart from './WealthChart';
 import PersonalityReport from './PersonalityReport';
 import Leaderboard from './Leaderboard';
+import AdvancedTrading from './AdvancedTrading';
+import EducationPanel from './EducationPanel';
+import ScamAlert from './ScamAlert';
+import AchievementToast from './AchievementToast';
 
-// Tabs visible DURING active simulation
-const ACTIVE_TABS = ['Portfolio', 'Decisions', 'Chart', 'Leaderboard'];
-// Tabs visible AFTER simulation ends
-const ENDED_TABS = ['Report', 'Chart', 'Leaderboard'];
-
-const SENTIMENT_COLORS = {
-  crash: 'var(--red)', bear: '#ff8c00', neutral: 'var(--text-secondary)',
-  bull: 'var(--green)', boom: '#00ffaa',
+const SMETA = {
+  crash:   { color:'var(--red)',           label:'💥 CRASH',    bg:'rgba(244,63,94,0.08)' },
+  bear:    { color:'var(--orange)',         label:'🐻 BEAR',     bg:'rgba(251,146,60,0.08)' },
+  neutral: { color:'var(--text-secondary)', label:'〰️ NEUTRAL',  bg:'rgba(125,157,192,0.06)' },
+  bull:    { color:'var(--green)',          label:'🐂 BULL',     bg:'rgba(16,185,129,0.08)' },
+  boom:    { color:'var(--gold)',           label:'🚀 BOOM',     bg:'rgba(245,158,11,0.08)' },
 };
+const ACTIVE_TABS = ['Portfolio','Trade','Decisions','Education','Chart','Leaderboard'];
+const ENDED_TABS  = ['Report','Chart','Education','Leaderboard'];
+const fmt = n => Math.round(n||0).toLocaleString();
 
-export default function Dashboard({ simulationId, sessionKey, onExit }) {
-  const { user, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState('Portfolio');
-  const [quarterResult, setQuarterResult] = useState(null);
-  const [balanceSheet, setBalanceSheet] = useState(null);
-  const [wealthHistory, setWealthHistory] = useState([]);
-  const [processing, setProcessing] = useState(false);
-  const [showReport, setShowReport] = useState(null);
-  const [finalReport, setFinalReport] = useState(null);
-  const [simulationEnded, setSimulationEnded] = useState(false);
-  const [currentQuarter, setCurrentQuarter] = useState(1);
-  const [currentYear, setCurrentYear] = useState(2024);
-  const [notification, setNotification] = useState(null);
-  const [pendingLifeEvents, setPendingLifeEvents] = useState([]);
-  const [marketTicker, setMarketTicker] = useState([]);
+export default function Dashboard({ simulationId, onExit, initialState }) {
+  const { user, logout, theme, toggleTheme } = useAuth();
+  const [tab, setTab]         = useState('Portfolio');
+  const [qr, setQr]           = useState(null);    // quarter result
+  const [bs, setBs]           = useState(null);    // balance sheet
+  const [hist, setHist]       = useState([]);
+  const [processing, setProc] = useState(false);
+  const [ended, setEnded]     = useState(false);
+  const [finalRep, setFinal]  = useState(null);
+  const [q, setQ]             = useState(1);
+  const [yr, setYr]           = useState(2024);
+  const [notif, setNotif]     = useState(null);
+  const [ticker, setTicker]   = useState([]);
+  const [livePf, setLivePf]   = useState(null);
+  // new v4
+  const [lifeEvts, setLifeEvts]   = useState([]);
+  const [pendScam, setPendScam]   = useState(null);
+  const [scamResp, setScamResp]   = useState(null);
+  const [quiz, setQuiz]           = useState(null);
+  const [newAchs, setNewAchs]     = useState([]);
+  const [rankInfo, setRankInfo]   = useState(null);
 
-  const notify = (msg, type = 'info') => {
-    setNotification({ msg, type });
-    setTimeout(() => setNotification(null), 5000);
-  };
+  const notify = useCallback((msg,type='info') => {
+    setNotif({msg,type});
+    setTimeout(()=>setNotif(null),5000);
+  },[]);
 
-  // Build scrolling market ticker from price changes
-  useEffect(() => {
-    if (!quarterResult?.market_conditions?.stock_price_changes) return;
-    const changes = quarterResult.market_conditions.stock_price_changes;
-    const items = Object.entries(changes).map(([ticker, pct]) => ({
-      ticker, pct, up: pct >= 0,
-    }));
-    setMarketTicker(items);
-  }, [quarterResult]);
+  // Live price poll
+  useEffect(()=>{
+    if(!simulationId||ended) return;
+    const f=()=>apiCall(`/simulation/${simulationId}/stocks`).then(d=>setLivePf(d)).catch(()=>{});
+    f(); const id=setInterval(f,15000); return ()=>clearInterval(id);
+  },[simulationId,ended]);
 
-  const processQuarter = async (actions = [], lifeEventResponses = {}, fraudAction = null) => {
-    setProcessing(true);
+  // Build ticker strip
+  useEffect(()=>{
+    if(!qr?.market_conditions?.stock_price_changes) return;
+    setTicker(Object.entries(qr.market_conditions.stock_price_changes).map(([t,p])=>({ticker:t,pct:p,up:p>=0})));
+  },[qr]);
+
+  const processQuarter = async (actions=[], lifeRsp={}, fraudAction=null, scamR=null) => {
+    setProc(true);
     try {
-      const data = await apiCall('/simulation/process-quarter', {
-        method: 'POST',
-        body: JSON.stringify({
-          simulation_id: simulationId,
-          actions,
-          life_event_responses: lifeEventResponses,
-          fraud_action: fraudAction,
-        }),
+      const d = await apiCall('/simulation/process-quarter',{
+        method:'POST',
+        body:JSON.stringify({simulation_id:simulationId, actions, life_event_responses:lifeRsp, fraud_action:fraudAction, scam_response:scamR||scamResp}),
       });
-      setQuarterResult(data.quarter_result);
-      setBalanceSheet(data.balance_sheet);
-      setWealthHistory(data.wealth_history);
-      setCurrentQuarter(data.quarter_result.quarter);
-      setCurrentYear(data.quarter_result.year);
-      setShowReport(data);
-      setPendingLifeEvents(data.quarter_result.life_events?.length > 0 ? data.quarter_result.life_events : []);
-
-      const sentiment = data.quarter_result.market_conditions?.sentiment;
-      const pnl = data.quarter_result.quarterly_pnl;
-      if (sentiment === 'crash') notify('💥 MARKET CRASH — check your positions immediately!', 'danger');
-      else if (pnl > 0) notify(`📈 +$${pnl.toLocaleString(undefined, {maximumFractionDigits:0})} net worth this quarter`, 'success');
-      else notify(`📉 -$${Math.abs(pnl).toLocaleString(undefined, {maximumFractionDigits:0})} net worth this quarter`, 'warning');
-    } catch (e) {
-      notify(e.detail || 'Error processing quarter.', 'danger');
-    } finally {
-      setProcessing(false);
-    }
+      const r = d.quarter_result;
+      setQr(r); setBs(d.balance_sheet); setHist(d.wealth_history||[]);
+      setQ(r.quarter); setYr(r.year);
+      setLifeEvts(r.life_events||[]);
+      if(r.quiz) setQuiz(r.quiz);
+      const unresolved=(r.scam_events||[]).find(s=>!s.resolved);
+      if(unresolved){setPendScam(unresolved);setScamResp(null);} else setPendScam(null);
+      if(r.achievements_earned?.length){
+        setNewAchs(r.achievements_earned);
+        setTimeout(()=>setNewAchs([]),6000);
+      }
+      if(r.rank_info) setRankInfo(r.rank_info);
+      const pnl=r.quarterly_pnl;
+      if(r.market_conditions?.sentiment==='crash') notify('💥 MARKET CRASH — holding beats panic-selling','danger');
+      else if(pnl>0) notify(`📈 +$${fmt(pnl)} this quarter`,'success');
+      else notify(`📉 -$${fmt(Math.abs(pnl))} this quarter`,'warning');
+      const scamLoss=(r.scam_events||[]).find(s=>s.resolved&&s.fell_for);
+      if(scamLoss) notify(`⚠️ Scam cost -$${fmt(Math.abs(scamLoss.impact||0))}`,'danger');
+    } catch(e){ notify(e.detail||'Error processing quarter.','danger'); }
+    finally{ setProc(false); }
   };
 
-  const endSimulation = async () => {
-    if (!window.confirm('End simulation? This is permanent — your results will be saved to the leaderboard.')) return;
-    setProcessing(true);
-    try {
-      const data = await apiCall(`/simulation/${simulationId}/end`, { method: 'POST' });
-      setFinalReport(data);
-      setSimulationEnded(true);
-      setActiveTab('Report');
-      notify('🏁 Simulation complete — your investor profile is ready!', 'success');
-    } catch (e) {
-      notify(e.detail || 'Error ending simulation.', 'danger');
-    } finally {
-      setProcessing(false);
-    }
+  const endSim = async () => {
+    if(!window.confirm('End simulation? Results saved to leaderboard.')) return;
+    setProc(true);
+    try{
+      const d=await apiCall(`/simulation/${simulationId}/end`,{method:'POST'});
+      setFinal(d); setEnded(true); setTab('Report');
+      notify('🏁 Simulation complete!','success');
+    }catch(e){ notify(e.detail||'Error','danger'); }
+    finally{ setProc(false); }
   };
 
-  const sentiment = quarterResult?.market_conditions?.sentiment || 'neutral';
-  const netWorth = quarterResult?.net_worth ?? balanceSheet?.metrics?.net_worth ?? 0;
-  const pnl = quarterResult?.quarterly_pnl ?? 0;
-  const tabs = simulationEnded ? ENDED_TABS : ACTIVE_TABS;
+  const sentiment = qr?.market_conditions?.sentiment||'neutral';
+  const sm        = SMETA[sentiment]||SMETA.neutral;
+  const nw        = qr?.net_worth??bs?.metrics?.net_worth??initialState?.initial_portfolio?.cash??0;
+  const pnl       = qr?.quarterly_pnl??0;
+  const pf        = livePf||qr?.portfolio||initialState?.initial_portfolio;
+  const tabs      = ended?ENDED_TABS:ACTIVE_TABS;
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-0)' }}>
+    <div style={{minHeight:'100vh',display:'flex',flexDirection:'column',background:'var(--bg-0)'}}>
 
-      {/* ── Top Nav ── */}
-      <nav style={{
-        background: 'var(--bg-1)', borderBottom: '1px solid var(--border)',
-        padding: '0 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        minHeight: 52, gap: 16, position: 'sticky', top: 0, zIndex: 100, flexWrap: 'wrap',
-      }}>
-        <div className="auth-logo" style={{ margin: 0, fontSize: '0.85rem', letterSpacing: '0.1em' }}>BANDERSNATCH</div>
-
-        {/* Tabs */}
-        <div style={{ display: 'flex', gap: 4, flex: '1 1 auto' }}>
-          {tabs.map(tab => (
-            <button key={tab} onClick={() => setActiveTab(tab)} style={{
-              background: activeTab === tab ? 'var(--surface-3)' : 'transparent',
-              border: 'none',
-              color: activeTab === tab ? 'var(--accent)' : 'var(--text-muted)',
-              padding: '5px 12px', borderRadius: 8,
-              fontFamily: 'var(--font-mono)', fontSize: '0.72rem',
-              cursor: 'pointer', letterSpacing: '0.05em',
-            }}>{tab.toUpperCase()}</button>
+      {/* NAV */}
+      <nav className="nav">
+        <div style={{fontFamily:'var(--font-display)',fontSize:'0.9rem',fontWeight:800,letterSpacing:'0.22em',color:'var(--accent)',textShadow:'0 0 20px var(--accent-glow)'}}>
+          BANDERSNATCH
+        </div>
+        <div className="nav-tabs">
+          {tabs.map(t=>(
+            <button key={t} className={`nav-tab${tab===t?' active':''}`} onClick={()=>setTab(t)}>{t}</button>
           ))}
         </div>
-
-        {/* Quarter */}
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-          Q{currentQuarter} {currentYear}
-        </div>
-
-        {/* Sentiment */}
-        <span style={{
-          fontFamily: 'var(--font-mono)', fontSize: '0.7rem', fontWeight: 700,
-          color: SENTIMENT_COLORS[sentiment],
-          border: `1px solid ${SENTIMENT_COLORS[sentiment]}44`,
-          padding: '3px 8px', borderRadius: 6,
-        }}>{sentiment.toUpperCase()}</span>
-
-        {/* Net worth */}
-        <div style={{
-          background: 'var(--surface-2)', border: '1px solid var(--border)',
-          borderRadius: 8, padding: '4px 10px',
-          fontFamily: 'var(--font-mono)', fontSize: '0.78rem',
-        }}>
-          <span style={{ color: 'var(--text-muted)', fontSize: '0.65rem' }}>NW </span>
-          <span style={{ color: netWorth >= 0 ? 'var(--green)' : 'var(--red)', fontWeight: 700 }}>
-            ${netWorth.toLocaleString(undefined, { maximumFractionDigits: 0 })}
-          </span>
-          {pnl !== 0 && (
-            <span style={{ color: pnl > 0 ? 'var(--green)' : 'var(--red)', fontSize: '0.65rem', marginLeft: 6 }}>
-              {pnl > 0 ? '▲' : '▼'}{Math.abs(pnl).toLocaleString(undefined, {maximumFractionDigits:0})}
-            </span>
+        <div style={{display:'flex',alignItems:'center',gap:8}}>
+          <span style={{fontFamily:'var(--font-mono)',fontSize:'0.65rem',color:'var(--text-muted)',background:'var(--surface-2)',border:'1px solid var(--border)',borderRadius:6,padding:'3px 8px'}}>Q{q}·{yr}</span>
+          <span style={{fontFamily:'var(--font-mono)',fontSize:'0.63rem',fontWeight:700,color:sm.color,border:`1px solid ${sm.color}44`,background:sm.bg,padding:'3px 8px',borderRadius:6}}>{sm.label}</span>
+          <div style={{background:'var(--surface-2)',border:'1px solid var(--border)',borderRadius:8,padding:'4px 10px',fontFamily:'var(--font-mono)',fontSize:'0.76rem'}}>
+            <span style={{color:'var(--text-muted)',fontSize:'0.6rem'}}>NW </span>
+            <span style={{color:nw>=0?'var(--green)':'var(--red)',fontWeight:700}}>${fmt(nw)}</span>
+            {pnl!==0&&<span style={{color:pnl>0?'var(--green)':'var(--red)',fontSize:'0.6rem',marginLeft:5}}>{pnl>0?'▲':'▼'}{fmt(Math.abs(pnl))}</span>}
+          </div>
+          {rankInfo&&(
+            <div data-tooltip={`${rankInfo.xp} XP · ${rankInfo.xp_to_next} to ${rankInfo.next_rank?.name||'Max'}`} style={{display:'flex',alignItems:'center',gap:6,cursor:'help'}}>
+              <span style={{fontSize:'1rem'}}>{rankInfo.rank?.icon}</span>
+              <div style={{width:44,height:4,background:'var(--bg-2)',borderRadius:2,overflow:'hidden'}}>
+                <div style={{height:'100%',width:`${rankInfo.progress_pct}%`,background:'linear-gradient(90deg,var(--accent),var(--cyan))',borderRadius:2,transition:'width 0.6s'}}/>
+              </div>
+            </div>
           )}
-        </div>
-
-        {/* Right-aligned buttons */}
-        <div style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
-          {!simulationEnded && (
-            <button className="btn btn-danger btn-sm" onClick={endSimulation} disabled={processing}
-              style={{ fontSize: '0.7rem', padding: '4px 10px', whiteSpace: 'nowrap' }}>
-              End Sim
-            </button>
-          )}
-          <button className="btn btn-ghost btn-sm" onClick={logout} style={{ fontSize: '0.7rem', whiteSpace: 'nowrap' }}>
-            Sign out
+          <button onClick={toggleTheme} className="theme-toggle" title="Theme">
+            <div className="theme-toggle-thumb">{theme==='dark'?'🌙':'☀️'}</div>
           </button>
+          {!ended&&<button className="btn btn-danger btn-sm" onClick={endSim} disabled={processing}>End Sim</button>}
+          <button className="btn btn-ghost btn-sm" onClick={logout}>Sign out</button>
         </div>
       </nav>
 
-      {/* ── Market Ticker Strip ── */}
-      {marketTicker.length > 0 && (
-        <div style={{
-          background: 'var(--bg-1)', borderBottom: '1px solid var(--border)',
-          overflow: 'hidden', height: 28, display: 'flex', alignItems: 'center',
-        }}>
-          <div style={{
-            display: 'flex', gap: 32, paddingLeft: '100%',
-            animation: 'ticker 30s linear infinite',
-            whiteSpace: 'nowrap',
-          }}>
-            {[...marketTicker, ...marketTicker].map((item, i) => (
-              <span key={i} style={{
-                fontFamily: 'var(--font-mono)', fontSize: '0.7rem',
-                color: item.up ? 'var(--green)' : 'var(--red)',
-              }}>
-                {item.ticker} {item.up ? '▲' : '▼'}{Math.abs(item.pct).toFixed(2)}%
+      {/* TICKER STRIP */}
+      {ticker.length>0&&(
+        <div className="ticker-strip">
+          <div className="ticker-content">
+            {[...ticker,...ticker].map((it,i)=>(
+              <span key={i} className="ticker-item">
+                <span style={{color:'var(--text-muted)',fontSize:'0.63rem'}}>{it.ticker}</span>
+                <span className={it.up?'ticker-up':'ticker-down'}>{it.up?'▲':'▼'}{Math.abs(it.pct).toFixed(2)}%</span>
               </span>
             ))}
           </div>
-          <style>{`
-            @keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-          `}</style>
         </div>
       )}
 
-      {/* ── Simulation Ended Banner ── */}
-      {simulationEnded && (
-        <div style={{
-          background: 'linear-gradient(90deg, rgba(0,212,255,0.1), rgba(0,255,136,0.1))',
-          border: '1px solid var(--accent)44',
-          padding: '12px 24px', textAlign: 'center',
-          fontFamily: 'var(--font-mono)', fontSize: '0.8rem',
-          color: 'var(--accent)',
-        }}>
-          🏁 Simulation ended — reviewing your investor profile and results
-          <button onClick={onExit} style={{
-            marginLeft: 24, background: 'var(--accent-dim)', border: '1px solid var(--accent)',
-            borderRadius: 6, padding: '4px 12px', cursor: 'pointer',
-            color: 'var(--accent)', fontFamily: 'var(--font-mono)', fontSize: '0.72rem',
-          }}>New Simulation</button>
+      {/* ENDED BANNER */}
+      {ended&&(
+        <div style={{background:'linear-gradient(90deg,rgba(59,158,255,0.1),rgba(16,185,129,0.1))',borderBottom:'1px solid var(--accent-dim)',padding:'10px 24px',textAlign:'center',fontFamily:'var(--font-mono)',fontSize:'0.76rem',color:'var(--accent)',display:'flex',alignItems:'center',justifyContent:'center',gap:16}}>
+          🏁 Simulation complete — reviewing your investor profile
+          <button onClick={onExit} style={{background:'var(--accent-dim)',border:'1px solid var(--accent)',borderRadius:6,padding:'4px 14px',cursor:'pointer',color:'var(--accent)',fontFamily:'var(--font-mono)',fontSize:'0.70rem'}}>New Simulation →</button>
         </div>
       )}
 
-      {/* ── Toast ── */}
-      {notification && (
-        <div style={{
-          position: 'fixed', top: 65, right: 24, zIndex: 999,
-          background: 'var(--surface)',
-          border: `1px solid ${notification.type === 'success' ? 'var(--green)' : notification.type === 'danger' ? 'var(--red)' : 'var(--gold)'}`,
-          borderRadius: 12, padding: '12px 20px',
-          fontFamily: 'var(--font-mono)', fontSize: '0.78rem',
-          color: notification.type === 'success' ? 'var(--green)' : notification.type === 'danger' ? 'var(--red)' : 'var(--gold)',
-          boxShadow: 'var(--shadow)', maxWidth: 380,
-          animation: 'fadeIn 0.3s ease',
-        }}>{notification.msg}</div>
+      {/* TOAST */}
+      {notif&&(
+        <div className="fade-in" style={{position:'fixed',top:65,right:24,zIndex:998,background:'var(--surface)',border:`1px solid ${notif.type==='success'?'var(--green)':notif.type==='danger'?'var(--red)':'var(--gold)'}`,borderRadius:'var(--radius-lg)',padding:'11px 18px',fontFamily:'var(--font-mono)',fontSize:'0.76rem',color:notif.type==='success'?'var(--green)':notif.type==='danger'?'var(--red)':'var(--gold)',boxShadow:'var(--shadow)',maxWidth:360}}>
+          {notif.msg}
+        </div>
       )}
 
-      {/* ── Main Content ── */}
-      <div style={{ flex: 1, padding: '20px 24px', maxWidth: 1280, margin: '0 auto', width: '100%' }}>
-
-        {/* ── ACTIVE SIMULATION TABS ── */}
-        {!simulationEnded && (
-          <>
-            {activeTab === 'Portfolio' && (
-              <Portfolio
-                balanceSheet={balanceSheet}
-                quarterResult={quarterResult}
-                wealthHistory={wealthHistory}
-                simulationId={simulationId}
-                onEndSimulation={endSimulation}
-                processing={processing}
-              />
-            )}
-            {activeTab === 'Decisions' && (
-              <DecisionPanel
-                simulationId={simulationId}
-                quarterResult={quarterResult}
-                pendingLifeEvents={pendingLifeEvents}
-                onProcessQuarter={processQuarter}
-                processing={processing}
-              />
-            )}
-            {activeTab === 'Chart' && (
-              <WealthChart wealthHistory={wealthHistory} quarterResult={quarterResult} />
-            )}
-            {activeTab === 'Leaderboard' && <Leaderboard />}
-          </>
-        )}
-
-        {/* ── POST-SIMULATION TABS ── */}
-        {simulationEnded && (
-          <>
-            {activeTab === 'Report' && finalReport && (
-              <PersonalityReport report={finalReport} onNewSim={onExit} />
-            )}
-            {activeTab === 'Chart' && (
-              <WealthChart wealthHistory={wealthHistory} quarterResult={quarterResult} finalReport={finalReport} />
-            )}
-            {activeTab === 'Leaderboard' && <Leaderboard highlightUser={user?.name} />}
-          </>
-        )}
-      </div>
-
-      {/* ── Quarter Report Modal ── */}
-      {showReport && (
-        <div className="modal-overlay" onClick={() => setShowReport(null)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <QuarterReport data={showReport} onClose={() => setShowReport(null)} />
+      {/* SCAM MODAL */}
+      {pendScam&&!scamResp&&(
+        <div style={{position:'fixed',inset:0,background:'rgba(2,4,8,0.88)',zIndex:500,display:'flex',alignItems:'center',justifyContent:'center',padding:24,backdropFilter:'blur(6px)'}}>
+          <div style={{width:'100%',maxWidth:560}}>
+            <ScamAlert scamEvent={pendScam} onRespond={resp=>{setScamResp(resp);setPendScam(null);processQuarter([{action:'hold',asset_type:'stocks',amount:0}],{},null,resp);}}/>
           </div>
         </div>
       )}
+
+      {/* ACHIEVEMENTS */}
+      <AchievementToast achievements={newAchs} rankInfo={rankInfo}/>
+
+      {/* CONTENT */}
+      <div style={{flex:1,padding:'20px 24px',maxWidth:1380,margin:'0 auto',width:'100%'}}>
+        {!ended&&(
+          <div className="fade-in">
+
+            {tab==='Portfolio'&&(
+              <div style={{display:'grid',gridTemplateColumns:'1fr 320px',gap:20,alignItems:'start'}}>
+                <Portfolio balanceSheet={bs} quarterResult={qr} wealthHistory={hist} simulationId={simulationId} onEndSimulation={endSim} processing={processing}/>
+                <div style={{display:'flex',flexDirection:'column',gap:14}}>
+                  {rankInfo&&(
+                    <div className="card" style={{padding:'14px 16px'}}>
+                      <div className="card-title">Investor Rank</div>
+                      <div style={{display:'flex',alignItems:'center',gap:12}}>
+                        <span style={{fontSize:'1.8rem'}}>{rankInfo.rank?.icon}</span>
+                        <div style={{flex:1}}>
+                          <div style={{fontFamily:'var(--font-display)',fontWeight:700,marginBottom:6}}>{rankInfo.rank?.name}</div>
+                          <div className="rank-progress-track"><div className="rank-progress-fill" style={{width:`${rankInfo.progress_pct}%`}}/></div>
+                          <div style={{fontFamily:'var(--font-mono)',fontSize:'0.62rem',color:'var(--text-muted)',marginTop:4}}>{rankInfo.xp} XP · {rankInfo.xp_to_next} to {rankInfo.next_rank?.name||'Max'}</div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  {qr?.scam_stats&&(
+                    <div className="card" style={{padding:'14px 16px'}}>
+                      <div className="card-title">Scam Awareness</div>
+                      <div style={{display:'flex',gap:12,fontFamily:'var(--font-mono)',fontSize:'0.76rem'}}>
+                        <span style={{color:'var(--green)'}}>✓ {qr.scam_stats.avoided} dodged</span>
+                        <span style={{color:qr.scam_stats.fell_for>0?'var(--red)':'var(--text-muted)'}}>✗ {qr.scam_stats.fell_for} fell for</span>
+                      </div>
+                      {qr.scam_stats.total_lost>0&&<div style={{fontFamily:'var(--font-mono)',fontSize:'0.72rem',color:'var(--red)',marginTop:4}}>Lost to scams: -${fmt(qr.scam_stats.total_lost)}</div>}
+                    </div>
+                  )}
+                  {qr?.portfolio_metrics&&(
+                    <div className="card" style={{padding:'14px 16px'}}>
+                      <div className="card-title">Risk Metrics</div>
+                      {[
+                        {l:'Sharpe',v:qr.portfolio_metrics.sharpe?.toFixed(3),c:qr.portfolio_metrics.sharpe>1?'green':qr.portfolio_metrics.sharpe>0?'accent':'red',tip:'Return per unit of risk. >1.0 is excellent.'},
+                        {l:'Max Drawdown',v:`${qr.portfolio_metrics.max_drawdown?.toFixed(1)}%`,c:qr.portfolio_metrics.max_drawdown<10?'green':'red',tip:'Largest peak-to-trough loss.'},
+                        {l:'vs S&P 500',v:`${qr.portfolio_metrics.benchmark_alpha>=0?'+':''}${qr.portfolio_metrics.benchmark_alpha?.toFixed(1)}%`,c:qr.portfolio_metrics.benchmark_alpha>0?'green':'red',tip:'Your alpha vs S&P 500 benchmark.'},
+                      ].map(m=>(
+                        <div key={m.l} data-tooltip={m.tip} style={{display:'flex',justifyContent:'space-between',padding:'5px 0',borderBottom:'1px solid var(--border)',cursor:'help'}}>
+                          <span style={{fontFamily:'var(--font-mono)',fontSize:'0.68rem',color:'var(--text-muted)'}}>{m.l}</span>
+                          <span style={{fontFamily:'var(--font-mono)',fontSize:'0.75rem',color:`var(--${m.c})`,fontWeight:600}}>{m.v||'—'}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {tab==='Trade'&&(
+              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:20,alignItems:'start'}}>
+                <AdvancedTrading simulationId={simulationId} portfolio={pf} onAction={a=>processQuarter([a],{},null,scamResp)}/>
+                <EducationPanel newsFeed={qr?.news_feed} mentorAdvice={qr?.mentor_advice} quizData={quiz} portfolioMetrics={qr?.portfolio_metrics} quarterResult={qr}/>
+              </div>
+            )}
+
+            {tab==='Decisions'&&(
+              <div style={{display:'grid',gridTemplateColumns:'1fr 360px',gap:20,alignItems:'start'}}>
+                <DecisionPanel simulationId={simulationId} quarterResult={qr} pendingLifeEvents={lifeEvts} onProcessQuarter={processQuarter} processing={processing} initialState={initialState}/>
+                <div style={{display:'flex',flexDirection:'column',gap:16}}>
+                  {qr?.news_feed?.length>0&&(
+                    <div className="card">
+                      <div className="card-title">📰 Market News</div>
+                      {qr.news_feed.slice(0,4).map((item,i)=>(
+                        <div key={i} className="news-item">
+                          <div className="news-headline">{item.headline}</div>
+                          <div className="news-explanation">{item.explanation}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {qr?.mentor_advice&&(
+                    <div className="mentor-card">
+                      <div style={{display:'flex',gap:10,alignItems:'flex-start',marginBottom:10}}>
+                        <span style={{fontSize:'1.4rem'}}>🤖</span>
+                        <div>
+                          <div style={{fontFamily:'var(--font-display)',fontWeight:700,fontSize:'0.80rem',marginBottom:4}}>AI Advisor</div>
+                          <span className={`badge ${qr.mentor_advice.priority==='high'?'badge-red':'badge-accent'}`}>{qr.mentor_advice.action?.replace(/_/g,' ')}</span>
+                        </div>
+                      </div>
+                      {qr.mentor_advice.reasoning?.slice(0,2).map((r,i)=>(
+                        <div key={i} style={{fontSize:'0.74rem',color:'var(--text-secondary)',padding:'5px 0',borderBottom:'1px solid var(--border)',lineHeight:1.5}}>→ {r}</div>
+                      ))}
+                    </div>
+                  )}
+                  {quiz&&(
+                    <div className="quiz-card">
+                      <div style={{fontFamily:'var(--font-mono)',fontSize:'0.60rem',color:'var(--purple)',marginBottom:8,letterSpacing:'0.1em'}}>🎓 QUIZ</div>
+                      <div style={{fontWeight:600,fontSize:'0.82rem',marginBottom:10,lineHeight:1.5}}>{quiz.q}</div>
+                      <div style={{color:'var(--text-muted)',fontSize:'0.72rem'}}>Switch to Education tab for full quiz.</div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {tab==='Education'&&(
+              <EducationPanel newsFeed={qr?.news_feed} mentorAdvice={qr?.mentor_advice} quizData={quiz} portfolioMetrics={qr?.portfolio_metrics} quarterResult={qr}/>
+            )}
+
+            {tab==='Chart'&&<WealthChart wealthHistory={hist} quarterResult={qr}/>}
+            {tab==='Leaderboard'&&<Leaderboard/>}
+          </div>
+        )}
+
+        {ended&&(
+          <div className="fade-in">
+            {tab==='Report'&&finalRep&&<PersonalityReport report={finalRep} onNewSim={onExit}/>}
+            {tab==='Chart'&&<WealthChart wealthHistory={hist} quarterResult={qr} finalReport={finalRep}/>}
+            {tab==='Education'&&<EducationPanel newsFeed={qr?.news_feed} mentorAdvice={qr?.mentor_advice} quizData={quiz} portfolioMetrics={qr?.portfolio_metrics} quarterResult={qr}/>}
+            {tab==='Leaderboard'&&<Leaderboard highlightUser={user?.name}/>}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import math
 from dataclasses import dataclass, field, asdict
 from typing import Optional, Dict
 from enum import Enum
+import uuid
 
 
 class LifeMode(str, Enum):
@@ -145,6 +146,16 @@ class Portfolio:
     salary: float = 0.0
     stock_prices: Dict[str, float] = field(default_factory=dict)
     gold_price_per_oz: float = GOLD_PRICE_PER_OZ
+    # Extended assets (v4)
+    crypto_holdings: Dict[str, dict] = field(default_factory=dict)   # {ticker: {coins, avg_cost}}
+    crypto_prices: Dict[str, float] = field(default_factory=dict)
+    bond_holdings: list = field(default_factory=list)                  # [{bond_id, face_value, quarter}]
+    real_estate: list = field(default_factory=list)                    # [{id, type, purchase_price, ...}]
+    options: list = field(default_factory=list)                        # [{option_id, type, ticker, ...}]
+    stop_losses: Dict[str, float] = field(default_factory=dict)        # {ticker: price}
+    dca_orders: list = field(default_factory=list)                     # [{ticker, amount_per_quarter}]
+    drip_enabled: bool = False                                         # dividend reinvestment
+    kids_count: int = 0                                                 # ongoing drain
 
     def stocks_value(self):
         return sum(
@@ -157,7 +168,10 @@ class Portfolio:
 
     @property
     def total_assets(self):
-        return self.cash + self.stocks_value() + self.gold_value() + self.other_investments
+        crypto_val = sum(h.get("coins", 0) * self.crypto_prices.get(t, 0) for t, h in self.crypto_holdings.items())
+        bond_val = sum(b.get("face_value", 0) for b in self.bond_holdings)
+        re_val = sum(p.get("current_value", 0) for p in self.real_estate)
+        return self.cash + self.stocks_value() + self.gold_value() + self.other_investments + crypto_val + bond_val + re_val
 
     @property
     def total_liabilities(self):
@@ -197,6 +211,15 @@ class Portfolio:
             "stock_prices": {t: round(p, 2) for t, p in self.stock_prices.items()},
             "total_assets": self.total_assets,
             "total_liabilities": self.total_liabilities,
+            "crypto_holdings": self.crypto_holdings,
+            "crypto_prices": {t: round(p, 6) for t, p in self.crypto_prices.items()},
+            "bond_holdings": self.bond_holdings,
+            "real_estate": self.real_estate,
+            "options": self.options,
+            "stop_losses": self.stop_losses,
+            "dca_orders": self.dca_orders,
+            "kids_count": self.kids_count,
+            "net_worth": self.net_worth,
         }
 
 
@@ -273,6 +296,7 @@ class SimulationEngine:
             "panic_sell_count": 0, "panic_buy_count": 0,
             "leverage_usage_count": 0, "ethical_violations": 0,
             "crash_reactions": [], "disciplined_hold_count": 0,
+            "options_traded": 0, "insider_trading_refused": 0, "mentor_advice_followed": 0,
         }
 
     def _init_portfolio(self):
@@ -321,33 +345,43 @@ class SimulationEngine:
         return price_changes
 
     def generate_market_conditions(self):
+        from ml_loader import predict_market_regime
+
         crisis = self.crisis_config
-        base_trend = crisis["market_trend"]
         volatility = 0.15 * crisis["volatility_multiplier"]
         inf_min, inf_max = crisis["inflation_range"]
-        roll = random.random()
-        if roll < 0.05:
-            sentiment, stock_return = "crash", random.uniform(-0.35, -0.20)
-            gold_return = random.uniform(0.05, 0.15)
-        elif roll < 0.20:
-            sentiment, stock_return = "bear", random.uniform(-0.15, -0.02)
-            gold_return = random.uniform(0.01, 0.08)
-        elif roll < 0.60:
-            sentiment = "neutral"
-            stock_return = random.gauss(base_trend / 4, volatility / 2)
-            gold_return = random.gauss(0.01, 0.03)
-        elif roll < 0.85:
-            sentiment, stock_return = "bull", random.uniform(0.05, 0.20)
-            gold_return = random.uniform(-0.02, 0.05)
+
+        # Calculate recent return trend from history (last 3 quarters)
+        recent_quarters = self.history[-3:] if self.history else []
+        if recent_quarters:
+            recent_ret = sum(
+                h.get("quarterly_pnl", 0) / max(abs(h.get("net_worth", 1)), 1)
+                for h in recent_quarters
+            ) / len(recent_quarters)
         else:
-            sentiment, stock_return = "boom", random.uniform(0.20, 0.45)
-            gold_return = random.uniform(-0.05, 0.03)
+            recent_ret = 0.0
+
+        # Ask the trained market model
+        ml_pred = predict_market_regime(
+            crisis_pack=self.crisis_pack.value,
+            recent_return_pct=recent_ret * 100,
+            current_volatility=volatility,
+            quarter=self.quarter,
+        )
+
+        sentiment    = ml_pred["regime"]
+        stock_return = ml_pred["predicted_stock_return"]
+        gold_return  = ml_pred["predicted_gold_return"]
+        volatility   = ml_pred.get("predicted_volatility", volatility)
+
+        # Crisis pack overrides on top of ML output
         if self.crisis_pack == CrisisPack.TECH_BOOM:
             stock_return *= 1.4
         elif self.crisis_pack == CrisisPack.WAR_ECONOMY:
             gold_return += 0.05
         elif self.crisis_pack == CrisisPack.HYPERINFLATION:
             gold_return += 0.10
+
         return MarketConditions(
             quarter=self.quarter, year=self.year, sentiment=sentiment,
             stock_return=round(stock_return, 4), gold_return=round(gold_return, 4),
@@ -472,11 +506,110 @@ class SimulationEngine:
                 self.portfolio.debt -= (repay - self.portfolio.loans)
             result.update({"success": True, "message": f"Repaid ${repay:,.0f}"})
 
+        elif action == "buy_crypto":
+            from extended_engine import CRYPTO_UNIVERSE
+            t = ticker
+            if not t or t not in CRYPTO_UNIVERSE:
+                result["message"] = f"Unknown crypto {t}"; return result
+            price = self.portfolio.crypto_prices.get(t, CRYPTO_UNIVERSE[t]["base_price"])
+            coins = shares if shares else (amount / price if price > 0 else 0)
+            cost = coins * price
+            if self.portfolio.cash >= cost and coins > 0:
+                self.portfolio.cash -= cost
+                existing = self.portfolio.crypto_holdings.get(t, {"coins": 0, "avg_cost": price})
+                total_c = existing["coins"] + coins
+                avg_c = (existing["coins"] * existing["avg_cost"] + cost) / total_c
+                self.portfolio.crypto_holdings[t] = {"coins": round(total_c, 8), "avg_cost": round(avg_c, 6), "ticker": t}
+                result.update({"success": True, "message": f"Bought {coins:.4f} {t} @ ${price:,.2f}"})
+            else:
+                result["message"] = "Insufficient cash"
+
+        elif action == "sell_crypto":
+            from extended_engine import CRYPTO_UNIVERSE
+            t = ticker
+            if not t or t not in self.portfolio.crypto_holdings:
+                result["message"] = f"No {t} holdings"; return result
+            holding = self.portfolio.crypto_holdings[t]
+            price = self.portfolio.crypto_prices.get(t, CRYPTO_UNIVERSE[t]["base_price"])
+            sell_coins = shares if shares else (amount / price if price > 0 else holding["coins"])
+            sell_coins = min(float(sell_coins), holding["coins"])
+            if sell_coins <= 0:
+                result["message"] = "Nothing to sell"; return result
+            proceeds = sell_coins * price
+            self.portfolio.cash += proceeds
+            remaining = holding["coins"] - sell_coins
+            if remaining <= 0.000001:
+                del self.portfolio.crypto_holdings[t]
+            else:
+                self.portfolio.crypto_holdings[t] = {**holding, "coins": round(remaining, 8)}
+            result.update({"success": True, "message": f"Sold {sell_coins:.4f} {t} @ ${price:,.2f}"})
+
+        elif action == "buy_bond":
+            from extended_engine import BOND_UNIVERSE
+            bond_id = ticker
+            if not bond_id or bond_id not in BOND_UNIVERSE:
+                result["message"] = "Unknown bond"; return result
+            if self.portfolio.cash >= amount and amount >= 1000:
+                self.portfolio.cash -= amount
+                self.portfolio.bond_holdings.append({
+                    "id": str(uuid.uuid4())[:8], "bond_id": bond_id,
+                    "name": BOND_UNIVERSE[bond_id]["name"],
+                    "face_value": amount,
+                    "annual_yield": BOND_UNIVERSE[bond_id]["annual_yield"],
+                    "tax_exempt": BOND_UNIVERSE[bond_id].get("tax_exempt", False),
+                    "quarter_purchased": self.quarter,
+                })
+                result.update({"success": True, "message": f"Bought ${amount:,.0f} {BOND_UNIVERSE[bond_id]['name']}"})
+            else:
+                result["message"] = "Insufficient cash or minimum $1,000"
+
+        elif action == "buy_real_estate":
+            from extended_engine import REAL_ESTATE_TYPES
+            re_type = ticker or "condo"
+            info = REAL_ESTATE_TYPES.get(re_type, REAL_ESTATE_TYPES["condo"])
+            price = info["base_price"]
+            down = price * info["down_pct"]
+            mortgage = price - down
+            monthly_rent = price * info["rent_yield"] / 12
+            if self.portfolio.cash >= down:
+                self.portfolio.cash -= down
+                self.portfolio.loans += mortgage
+                self.portfolio.real_estate.append({
+                    "id": str(uuid.uuid4())[:8],
+                    "type": re_type,
+                    "name": info["name"],
+                    "purchase_price": price,
+                    "current_value": price,
+                    "mortgage_balance": mortgage,
+                    "monthly_rent": monthly_rent,
+                    "quarter_purchased": self.quarter,
+                    "equity": down,
+                })
+                result.update({"success": True, "message": f"Bought {info['name']} for ${price:,.0f} (down ${down:,.0f})"})
+            else:
+                result["message"] = f"Need ${down:,.0f} down payment, have ${self.portfolio.cash:,.0f}"
+
+        elif action == "set_stop_loss":
+            if ticker and amount > 0:
+                self.portfolio.stop_losses[ticker] = amount
+                result.update({"success": True, "message": f"Stop-loss set: sell {ticker} at ${amount:.2f}"})
+
+        elif action == "set_dca":
+            if ticker and amount > 0:
+                existing = [d for d in self.portfolio.dca_orders if d["ticker"] != ticker]
+                existing.append({"ticker": ticker, "amount_per_quarter": amount})
+                self.portfolio.dca_orders = existing
+                result.update({"success": True, "message": f"DCA set: invest ${amount:,.0f}/quarter in {ticker}"})
+
+        elif action == "toggle_drip":
+            self.portfolio.drip_enabled = not self.portfolio.drip_enabled
+            result.update({"success": True, "message": f"DRIP {'enabled' if self.portfolio.drip_enabled else 'disabled'}"})
+
         if is_fraud:
             self.behavioral_metrics["ethical_violations"] += 1
         return result
 
-    def process_quarter(self, user_actions, life_event_response=None, fraud_action=None):
+    def process_quarter(self, user_actions, life_event_response=None, fraud_action=None, scam_response=None, quiz_answer=None):
         from event_generator import EventGenerator
         from tax_engine import TaxEngine
         from fraud_detection import FraudDetectionSystem
@@ -562,11 +695,121 @@ class SimulationEngine:
             elif event.get("affects") == "cash":
                 self.portfolio.cash = max(0, self.portfolio.cash * (1 + pct))
 
+        # ── Stop-loss auto-execution ──
+        from extended_engine import check_stop_losses, CRYPTO_UNIVERSE
+        sl_triggered = check_stop_losses(self.portfolio.stop_losses, self.current_prices)
+        for sl in sl_triggered:
+            t = sl["ticker"]
+            if t in self.portfolio.stock_holdings:
+                h = self.portfolio.stock_holdings[t]
+                proceeds = h.shares * self.current_prices[t]
+                self.portfolio.cash += proceeds
+                del self.portfolio.stock_holdings[t]
+                del self.portfolio.stop_losses[t]
+
+        # ── DCA auto-execution ──
+        for dca in list(self.portfolio.dca_orders):
+            t = dca["ticker"]
+            amt = dca["amount_per_quarter"]
+            if self.portfolio.cash >= amt and t in STOCK_UNIVERSE:
+                price = self.current_prices[t]
+                num_shares = math.floor(amt / price)
+                if num_shares > 0:
+                    cost = num_shares * price
+                    self.portfolio.cash -= cost
+                    if t in self.portfolio.stock_holdings:
+                        ex = self.portfolio.stock_holdings[t]
+                        tot = ex.shares + num_shares
+                        avg = (ex.shares * ex.avg_cost_per_share + cost) / tot
+                        self.portfolio.stock_holdings[t] = StockHolding(t, tot, avg)
+                    else:
+                        self.portfolio.stock_holdings[t] = StockHolding(t, num_shares, price)
+
+        # ── Crypto price update ──
+        from extended_engine import get_crypto_prices, calc_bond_quarterly_income, calc_real_estate_quarterly, maybe_scam_event, EXTENDED_LIFE_EVENTS
+        new_crypto = get_crypto_prices(self.portfolio.crypto_prices, market.sentiment, self.crisis_pack.value)
+        self.portfolio.crypto_prices = new_crypto
+
+        # ── Bond income ──
+        for bond in self.portfolio.bond_holdings:
+            coupon, price_chg = calc_bond_quarterly_income(bond["face_value"], bond["bond_id"], market.interest_rate)
+            if not bond.get("tax_exempt", False):
+                coupon_after_tax = coupon * (1 - self.config.get("tax_bracket", 0.24))
+            else:
+                coupon_after_tax = coupon
+            self.portfolio.cash += coupon_after_tax
+            bond["face_value"] = max(0, bond["face_value"] + price_chg)
+
+        # ── Real estate income & appreciation ──
+        for i, prop in enumerate(self.portfolio.real_estate):
+            updated = calc_real_estate_quarterly(prop, market.sentiment, market.inflation_rate)
+            self.portfolio.real_estate[i] = updated
+            net_q_income = updated.get("quarterly_income", 0)
+            self.portfolio.cash += max(0, net_q_income)
+            if self.portfolio.drip_enabled and net_q_income > 1000:
+                pass  # Real estate DRIP — reinvest into REIT (simplified)
+
+        # ── DRIP — stock dividend reinvestment ──
+        from extended_engine import STOCK_DIVIDENDS
+        if self.portfolio.drip_enabled:
+            for ticker, div_yield in STOCK_DIVIDENDS.items():
+                if ticker in self.portfolio.stock_holdings:
+                    h = self.portfolio.stock_holdings[ticker]
+                    quarterly_div = h.shares * self.current_prices.get(ticker, 0) * (div_yield / 4)
+                    reinvest_shares = quarterly_div / max(self.current_prices.get(ticker, 1), 0.01)
+                    if reinvest_shares > 0:
+                        h.shares += reinvest_shares
+
+        # ── Kids ongoing cost ──
+        if self.portfolio.kids_count > 0:
+            quarterly_kid_cost = self.portfolio.kids_count * 3500
+            self.portfolio.cash = max(0, self.portfolio.cash - quarterly_kid_cost)
+
+        # ── Scam event generation ──
+        scam_events_this_q = []
+        if not hasattr(self, "_scams_seen"):
+            self._scams_seen = []
+            self._scam_stats = {"avoided": 0, "fell_for": 0, "total_lost": 0.0}
+        scam = maybe_scam_event(self.quarter, self._scams_seen)
+        if scam:
+            self._scams_seen.append(scam["id"])
+            if scam_response and scam_response.get("scam_id") == scam["id"]:
+                choice = next((c for c in scam["choices"] if c["id"] == scam_response.get("choice_id")), None)
+                if choice:
+                    if choice.get("is_scam", False):
+                        self._scam_stats["fell_for"] += 1
+                        self._scam_stats["total_lost"] += abs(choice.get("impact", 0))
+                        self.portfolio.cash = max(0, self.portfolio.cash + choice.get("impact", 0))
+                    else:
+                        self._scam_stats["avoided"] += 1
+                    scam_events_this_q.append({**scam, "resolved": True, "choice": choice["id"], "fell_for": choice.get("is_scam", False), "impact": choice.get("impact", 0)})
+            else:
+                scam_events_this_q.append({**scam, "resolved": False})
+
         if market.sentiment == "crash":
             sold = any(a.get("action") == "sell" for a in user_actions)
             self.behavioral_metrics["crash_reactions"].append("sold" if sold else "held")
 
         quarterly_pnl = self.portfolio.net_worth - previous_nw
+        # ── Achievement checking ──
+        from extended_engine import check_achievements, get_rank, generate_news_feed, get_mentor_advice, calculate_portfolio_metrics, get_quiz_question
+        if not hasattr(self, "_achievements_earned"):
+            self._achievements_earned = set()
+            self._total_xp = 0
+            self._quizzes_answered = []
+        new_achievements = check_achievements(
+            self.behavioral_metrics, self.portfolio.to_dict(), self.history,
+            self._achievements_earned, self.quarter, getattr(self, "_scam_stats", None)
+        )
+        for ach in new_achievements:
+            self._total_xp += ach.get("xp", 0)
+
+        news_feed = generate_news_feed(market.sentiment, self.quarter)
+        mentor_advice = get_mentor_advice(self.portfolio.to_dict(), market.sentiment, self.history, self.quarter)
+        portfolio_metrics = calculate_portfolio_metrics(self.history + [{"net_worth": self.portfolio.net_worth, "quarterly_pnl": quarterly_pnl}], self.portfolio.to_dict())
+        quiz = get_quiz_question(self.quarter, self._quizzes_answered)
+        rank_info = get_rank(self._total_xp)
+
         result = QuarterResult(
             quarter=self.quarter, year=self.year, portfolio=self.portfolio,
             market_conditions=market, market_events=market_events, life_events=life_events,
@@ -574,7 +817,20 @@ class SimulationEngine:
             quarterly_pnl=quarterly_pnl, previous_net_worth=previous_nw,
             fraud_events=fraud_events,
         )
-        self.history.append(result.to_dict())
+        result_dict = result.to_dict()
+        result_dict["scam_events"] = scam_events_this_q
+        result_dict["achievements_earned"] = new_achievements
+        result_dict["news_feed"] = news_feed
+        result_dict["mentor_advice"] = mentor_advice
+        result_dict["portfolio_metrics"] = portfolio_metrics
+        result_dict["quiz"] = quiz
+        result_dict["rank_info"] = rank_info
+        result_dict["scam_stats"] = getattr(self, "_scam_stats", {})
+        result_dict["stop_loss_triggered"] = sl_triggered if "sl_triggered" in dir() else []
+        # Record primary user action for ML behavior scoring
+        primary = next((a for a in user_actions if a.get("action") not in ("hold", None)), None)
+        result_dict["user_primary_action"] = primary.get("action", "hold") if primary else "hold"
+        self.history.append(result_dict)
         self.quarter += 1
         if self.quarter > 4:
             self.quarter = 1

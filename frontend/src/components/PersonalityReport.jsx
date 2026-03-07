@@ -60,6 +60,11 @@ export default function PersonalityReport({ report, onNewSim }) {
           behavioral_stats, score_grades, type_probabilities, stats } = pr;
 
   const displayName = investor_name || personality || 'Unknown';
+  const mlName = pr.ml_investor_name || '';
+  const mlDesc = pr.ml_description || '';
+  const mlStrengths = pr.ml_strengths || [];
+  const mlWeaknesses = pr.ml_weaknesses || [];
+  const mlRecs = pr.ml_recommendations || [];
   const emoji = TYPE_ICONS[displayName] || '📊';
   const bs = behavioral_stats || stats || {};
   const grades = score_grades || {};
@@ -72,6 +77,13 @@ export default function PersonalityReport({ report, onNewSim }) {
         <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', color: 'var(--accent)', letterSpacing: '0.3em', textTransform: 'uppercase', marginBottom: 8 }}>Your Investor Personality</div>
         <div style={{ fontFamily: 'var(--font-display)', fontSize: '2.2rem', fontWeight: 800, marginBottom: 20 }}>{displayName}</div>
         <div style={{ color: 'var(--text-secondary)', maxWidth: 580, margin: '0 auto', lineHeight: 1.7, fontSize: '0.95rem' }}>{description}</div>
+        {mlName && mlName !== displayName && (
+          <div style={{ marginTop: 16, padding: '10px 20px', background: 'rgba(0,212,255,0.07)', borderRadius: 10, display: 'inline-block' }}>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: 'var(--text-muted)', marginBottom: 4 }}>ML BEHAVIOR MODEL CLASSIFICATION</div>
+            <div style={{ fontFamily: 'var(--font-display)', fontSize: '1rem', color: 'var(--accent)' }}>{mlName}</div>
+            {mlDesc && <div style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', marginTop: 4 }}>{mlDesc}</div>}
+          </div>
+        )}
       </div>
 
       {/* Top stats */}

@@ -19,8 +19,8 @@ const CRISIS_ICONS = {
 
 const fmt = n => n >= 0 ? `$${n.toLocaleString()}` : `-$${Math.abs(n).toLocaleString()}`;
 
-export default function SimulationSetup({ onStart, onViewHistory }) {
-  const { user } = useAuth();
+export default function SimulationSetup({ onStart, onViewHistory, onSpectate }) {
+  const { user, logout, theme, toggleTheme } = useAuth();
   const [lifeModes, setLifeModes] = useState({});
   const [crisisPacks, setCrisisPacks] = useState({});
   const [selectedMode, setSelectedMode] = useState('corporate_employee');
@@ -45,7 +45,7 @@ export default function SimulationSetup({ onStart, onViewHistory }) {
         method: 'POST',
         body: JSON.stringify({ life_mode: selectedMode, crisis_pack: selectedCrisis }),
       });
-      onStart(data.simulation_id, data.session_key);
+      onStart(data.simulation_id, data.session_key, data.initial_state);
     } catch (e) {
       console.error('Start simulation error:', e);
       setError(e.detail || e.message || JSON.stringify(e) || 'Failed to start simulation.');
@@ -66,6 +66,19 @@ export default function SimulationSetup({ onStart, onViewHistory }) {
             <div style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
               Welcome, <span style={{ color: 'var(--accent)' }}>{user?.name}</span>
             </div>
+            <button onClick={toggleTheme} className="theme-toggle" title="Toggle theme">
+              <div className="theme-toggle-thumb">{theme==='dark'?'🌙':'☀️'}</div>
+            </button>
+            {onSpectate && <button onClick={onSpectate} style={{
+              background: 'transparent', border: '1px solid var(--border)', borderRadius: 8,
+              padding: '6px 12px', cursor: 'pointer', color: 'var(--purple)',
+              fontFamily: 'var(--font-mono)', fontSize: '0.72rem',
+            }}>👁 Spectate</button>}
+            <button onClick={logout} style={{
+              background: 'transparent', border: '1px solid var(--border)', borderRadius: 8,
+              padding: '6px 12px', cursor: 'pointer', color: 'var(--text-muted)',
+              fontFamily: 'var(--font-mono)', fontSize: '0.72rem',
+            }}>Sign out</button>
             <button onClick={onViewHistory} style={{
               background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8,
               padding: '6px 12px', cursor: 'pointer', color: 'var(--text-secondary)',
