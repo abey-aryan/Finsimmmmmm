@@ -8,10 +8,7 @@ import SpectatorMode from './components/SpectatorMode';
 import './styles/global.css';
 
 export const AuthContext = createContext(null);
-
-export function useAuth() {
-  return useContext(AuthContext);
-}
+export function useAuth() { return useContext(AuthContext); }
 
 const API = 'http://localhost:8000/api';
 
@@ -30,23 +27,51 @@ export function apiCall(endpoint, options = {}) {
   });
 }
 
+// Persist simulation state across refreshes
+function loadPersistedSim() {
+  try {
+    const raw = localStorage.getItem('fb_active_sim');
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+function persistSim(simId, sessionKey, initialState) {
+  if (simId) {
+    localStorage.setItem('fb_active_sim', JSON.stringify({ simId, sessionKey, initialState }));
+  } else {
+    localStorage.removeItem('fb_active_sim');
+  }
+}
+
 export default function App() {
-  const [user, setUser] = useState(null);
-  const [view, setView] = useState('login');
+  const [user, setUser]               = useState(null);
+  const [view, setView]               = useState('login');
   const [simulationId, setSimulationId] = useState(null);
-  const [sessionKey, setSessionKey] = useState(null);
-  const [initialState, setInitialState] = useState(null); // FIX: thread initial portfolio
-  const [loading, setLoading] = useState(true);
-  const [theme, setTheme] = useState('dark');
-  const [view2, setView2] = useState(null); // spectator
+  const [sessionKey, setSessionKey]   = useState(null);
+  const [initialState, setInitialState] = useState(null);
+  const [loading, setLoading]         = useState(true);
+  const [theme, setTheme]             = useState('dark');
+  const [view2, setView2]             = useState(null);
 
   useEffect(() => {
     const token = localStorage.getItem('fb_token');
     if (token) {
       apiCall('/auth/me')
-        .then(u => { setUser(u); setView('setup'); })
+        .then(u => {
+          setUser(u);
+          // Restore active simulation if one was in progress
+          const persisted = loadPersistedSim();
+          if (persisted?.simId) {
+            setSimulationId(persisted.simId);
+            setSessionKey(persisted.sessionKey);
+            setInitialState(persisted.initialState);
+            setView('dashboard');
+          } else {
+            setView('setup');
+          }
+        })
         .catch(() => {
           localStorage.removeItem('fb_token');
+          localStorage.removeItem('fb_active_sim');
           setView('login');
         })
         .finally(() => setLoading(false));
@@ -59,7 +84,15 @@ export default function App() {
   const login = (token, userData) => {
     localStorage.setItem('fb_token', token);
     setUser(userData);
-    setView('setup');
+    const persisted = loadPersistedSim();
+    if (persisted?.simId) {
+      setSimulationId(persisted.simId);
+      setSessionKey(persisted.sessionKey);
+      setInitialState(persisted.initialState);
+      setView('dashboard');
+    } else {
+      setView('setup');
+    }
   };
 
   const toggleTheme = () => {
@@ -70,18 +103,24 @@ export default function App() {
 
   const logout = () => {
     localStorage.removeItem('fb_token');
-    setUser(null);
-    setSimulationId(null);
-    setInitialState(null);
+    localStorage.removeItem('fb_active_sim');
+    setUser(null); setSimulationId(null); setInitialState(null);
     setView('login');
   };
 
-  // FIX: accept initial_state from SimulationSetup
   const startSim = (simId, key, simInitialState = null) => {
     setSimulationId(simId);
     setSessionKey(key);
     setInitialState(simInitialState);
+    persistSim(simId, key, simInitialState);
     setView('dashboard');
+  };
+
+  const exitSim = () => {
+    persistSim(null);
+    setSimulationId(null);
+    setInitialState(null);
+    setView('setup');
   };
 
   if (loading) {
@@ -98,19 +137,10 @@ export default function App() {
   return (
     <AuthContext.Provider value={{ user, logout, theme, toggleTheme }}>
       <div className="app-root">
-        {view === 'login' && (
-          <Login onLogin={login} onRegister={() => setView('register')} />
-        )}
-        {view === 'register' && (
-          <Register onRegister={login} onLogin={() => setView('login')} />
-        )}
-
-        {view === 'history' && user && (
-          <SimulationHistory onSelect={startSim} onExit={() => setView('setup')} />
-        )}
-        {view2 === 'spectator' && (
-          <SpectatorMode onExit={() => setView2(null)} />
-        )}
+        {view === 'login'    && <Login onLogin={login} onRegister={() => setView('register')} />}
+        {view === 'register' && <Register onRegister={login} onLogin={() => setView('login')} />}
+        {view === 'history'  && user && <SimulationHistory onSelect={startSim} onExit={() => setView('setup')} />}
+        {view2 === 'spectator' && <SpectatorMode onExit={() => setView2(null)} />}
         {view !== 'dashboard' && view2 !== 'spectator' && view === 'setup' && user && (
           <SimulationSetup onStart={startSim} onViewHistory={() => setView('history')} onSpectate={() => setView2('spectator')} />
         )}
@@ -119,7 +149,7 @@ export default function App() {
             simulationId={simulationId}
             sessionKey={sessionKey}
             initialState={initialState}
-            onExit={() => { setView('setup'); setInitialState(null); }}
+            onExit={exitSim}
           />
         )}
       </div>

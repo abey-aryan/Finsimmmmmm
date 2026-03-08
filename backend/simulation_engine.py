@@ -345,43 +345,33 @@ class SimulationEngine:
         return price_changes
 
     def generate_market_conditions(self):
-        from ml_loader import predict_market_regime
-
         crisis = self.crisis_config
+        base_trend = crisis["market_trend"]
         volatility = 0.15 * crisis["volatility_multiplier"]
         inf_min, inf_max = crisis["inflation_range"]
-
-        # Calculate recent return trend from history (last 3 quarters)
-        recent_quarters = self.history[-3:] if self.history else []
-        if recent_quarters:
-            recent_ret = sum(
-                h.get("quarterly_pnl", 0) / max(abs(h.get("net_worth", 1)), 1)
-                for h in recent_quarters
-            ) / len(recent_quarters)
+        roll = random.random()
+        if roll < 0.05:
+            sentiment, stock_return = "crash", random.uniform(-0.35, -0.20)
+            gold_return = random.uniform(0.05, 0.15)
+        elif roll < 0.20:
+            sentiment, stock_return = "bear", random.uniform(-0.15, -0.02)
+            gold_return = random.uniform(0.01, 0.08)
+        elif roll < 0.60:
+            sentiment = "neutral"
+            stock_return = random.gauss(base_trend / 4, volatility / 2)
+            gold_return = random.gauss(0.01, 0.03)
+        elif roll < 0.85:
+            sentiment, stock_return = "bull", random.uniform(0.05, 0.20)
+            gold_return = random.uniform(-0.02, 0.05)
         else:
-            recent_ret = 0.0
-
-        # Ask the trained market model
-        ml_pred = predict_market_regime(
-            crisis_pack=self.crisis_pack.value,
-            recent_return_pct=recent_ret * 100,
-            current_volatility=volatility,
-            quarter=self.quarter,
-        )
-
-        sentiment    = ml_pred["regime"]
-        stock_return = ml_pred["predicted_stock_return"]
-        gold_return  = ml_pred["predicted_gold_return"]
-        volatility   = ml_pred.get("predicted_volatility", volatility)
-
-        # Crisis pack overrides on top of ML output
+            sentiment, stock_return = "boom", random.uniform(0.20, 0.45)
+            gold_return = random.uniform(-0.05, 0.03)
         if self.crisis_pack == CrisisPack.TECH_BOOM:
             stock_return *= 1.4
         elif self.crisis_pack == CrisisPack.WAR_ECONOMY:
             gold_return += 0.05
         elif self.crisis_pack == CrisisPack.HYPERINFLATION:
             gold_return += 0.10
-
         return MarketConditions(
             quarter=self.quarter, year=self.year, sentiment=sentiment,
             stock_return=round(stock_return, 4), gold_return=round(gold_return, 4),

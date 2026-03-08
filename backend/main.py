@@ -84,21 +84,34 @@ class StartSimulation(BaseModel):
 
 
 class UserAction(BaseModel):
+    # Core trade actions
     action: str              # buy | sell | hold | take_loan | repay_debt
-    asset_type: str          # stocks | gold | other | debt
-    amount: float = 0.0      # dollar amount (used for buy; optional for sell)
-    ticker: Optional[str] = None   # stock ticker e.g. "AAPL"
-    shares: Optional[float] = None # number of shares/oz (preferred for sell)
+                             # buy_crypto | sell_crypto
+                             # buy_bond   | sell_bond
+                             # buy_property
+                             # set_stop_loss | set_dca | toggle_drip
+    asset_type: str          # stocks | gold | other | debt | crypto | bonds | real_estate
+    amount: float = 0.0      # dollar amount or trigger price (stop_loss)
+    ticker: Optional[str] = None   # stock/crypto/bond/RE key e.g. "AAPL", "BTC", "TBILL_3M"
+    shares: Optional[float] = None # shares / oz / coins (preferred for sell)
     is_fraud: bool = False
+
+    # Automation helpers (DCA)
+    dca_amount: Optional[float] = None  # $/quarter for set_dca
+    dca_ticker: Optional[str]  = None
+
+    class Config:
+        # accept extra fields gracefully so future UI additions don't break
+        extra = "ignore"
 
 
 class ProcessQuarterRequest(BaseModel):
     simulation_id: int
-    actions: list = []
+    actions: list = []           # list of UserAction-compatible dicts OR UserAction objects
     life_event_responses: dict = {}
     fraud_action: Optional[dict] = None
-    scam_response: Optional[dict] = None
-    quiz_answer: Optional[int] = None
+    scam_response: Optional[dict] = None   # {scam_id, choice_id}
+    quiz_answer: Optional[int]   = None    # index of chosen quiz option
 
 
 # ─── Auth Helpers ──────────────────────────────────────────────────────────
@@ -339,7 +352,17 @@ def process_quarter(
     active_fraud_systems[session_key] = fraud_system
 
     # Convert actions
-    actions = [a if isinstance(a, dict) else a.dict() for a in req.actions]
+    # Normalise: accept both plain dicts and UserAction objects (Pydantic v1/v2 safe)
+    actions = []
+    for a in req.actions:
+        if isinstance(a, dict):
+            actions.append(a)
+        elif hasattr(a, "model_dump"):   # Pydantic v2
+            actions.append(a.model_dump())
+        elif hasattr(a, "dict"):         # Pydantic v1
+            actions.append(a.dict())
+        else:
+            actions.append(dict(a))
 
     # Process quarter
     result = engine.process_quarter(

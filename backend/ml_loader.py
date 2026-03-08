@@ -168,12 +168,23 @@ def score_investor_behavior(behavior_log: list) -> dict:
     risk_appetite   = min(100, fomo_buys*12  + leverages*15)
     discipline_score= max(0,   100 - panic_sells*15 - fomo_buys*10 - leverages*8 - eth_viol*12)
 
-    if resilience>0.75 and panic_sells<=1 and leverages<=1: ptype=3
-    elif panic_sells>3 and fomo_buys>3:  ptype=0
-    elif panic_sells>2:                   ptype=0
-    elif fomo_buys>2:                     ptype=1
-    elif leverages>3 or eth_viol>0:       ptype=4
-    else:                                 ptype=3
+    # Score-based classification — avoids always defaulting to Disciplined
+    scores = {
+        0: panic_sells * 25 + max(0, fomo_buys - 1) * 5,           # Panic Seller
+        1: fomo_buys * 20 + max(0, panic_sells - 1) * 5,            # FOMO Buyer
+        2: max(0, n - 4) * 12,                                       # Overtrader (many actions)
+        3: disc_holds * 18 + max(0, 2 - panic_sells) * 10,          # Disciplined
+        4: leverages * 22 + eth_viol * 30,                           # Speculative
+    }
+    # Ethical violation = immediate speculative
+    if eth_viol > 0:
+        ptype = 4
+    else:
+        ptype = max(scores, key=scores.get)
+        # Tiebreak: if top two are within 10 pts and n<4, default disciplined
+        sorted_scores = sorted(scores.values(), reverse=True)
+        if n < 4 and sorted_scores[0] - sorted_scores[1] < 15:
+            ptype = 3
 
     TYPES = {
         0:('Panic Seller','You sell into lows and miss recoveries.',
