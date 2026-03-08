@@ -58,7 +58,7 @@ export default function EducationPanel({ newsFeed, mentorAdvice, quizData, portf
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {(mentorAdvice.reasoning || []).map((r, i) => (
-              <div key={i} style={{ display: 'flex', gap: 8, padding: '8px 12px', background: 'var(--surface-2)', borderRadius: 'var(--radius)', fontSize: '0.80rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              <div key={i} style={{ display: 'flex', gap: 8, padding: '8px 12px', background: 'var(--surface-2)', borderRadius: 'var(--radius)', fontSize: '0.80rem', color: 'var(--text-primary)', lineHeight: 1.5, border: '1px solid var(--border)' }}>
                 <span style={{ color: 'var(--accent)', flexShrink: 0 }}>→</span>
                 <span>{r}</span>
               </div>
@@ -66,20 +66,20 @@ export default function EducationPanel({ newsFeed, mentorAdvice, quizData, portf
           </div>
           {mentorAdvice.rebalancing?.length > 0 && (
             <div style={{ marginTop: 14 }}>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.62rem', color: 'var(--text-muted)', marginBottom: 8 }}>REBALANCING SUGGESTIONS</div>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.62rem', color: 'var(--text-secondary)', marginBottom: 8 }}>REBALANCING SUGGESTIONS</div>
               {mentorAdvice.rebalancing.map((s, i) => (
-                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 10px', background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)', marginBottom: 4, fontSize: '0.76rem' }}>
+                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 10px', background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)', marginBottom: 4, fontSize: '0.76rem', border: '1px solid var(--border)' }}>
                   <span style={{ color: s.action === 'increase' ? 'var(--green)' : 'var(--red)', textTransform: 'uppercase', fontWeight: 600, marginRight: 8 }}>{s.action}</span>
                   <span style={{ color: 'var(--text-primary)', flex: 1 }}>{s.asset}</span>
-                  <span style={{ color: 'var(--text-muted)' }}>{s.current_pct}% → {s.target_pct}%</span>
+                  <span style={{ color: 'var(--text-secondary)' }}>{s.current_pct}% → {s.target_pct}%</span>
                 </div>
               ))}
             </div>
           )}
           {mentorAdvice.tax_opportunities?.length > 0 && (
-            <div style={{ marginTop: 12, padding: '10px 14px', background: 'var(--gold-dim)', borderRadius: 'var(--radius)', border: '1px solid var(--gold-dim)' }}>
+            <div style={{ marginTop: 12, padding: '10px 14px', background: 'var(--surface-2)', borderRadius: 'var(--radius)', border: '1px solid var(--border)' }}>
               <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.62rem', color: 'var(--gold)', marginBottom: 4 }}>TAX OPPORTUNITY</div>
-              <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-primary)' }}>
                 {mentorAdvice.tax_opportunities[0]?.explanation}
               </div>
               <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', color: 'var(--green)', marginTop: 6 }}>

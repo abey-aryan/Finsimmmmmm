@@ -5,7 +5,7 @@ const CRYPTO = {BTC:{name:'Bitcoin',icon:'₿'},ETH:{name:'Ethereum',icon:'Ξ'},
 const BONDS  = {TBILL_3M:{name:'3M T-Bill',yield:'5.2%',risk:'None'},TBOND_10Y:{name:'10Y Treasury',yield:'4.3%',risk:'Low'},CORP_IG:{name:'Corp Bond (IG)',yield:'5.8%',risk:'Medium'},JUNK_HY:{name:'High-Yield',yield:'8.9%',risk:'High'},MUNI:{name:'Muni Bond (Tax-Free)',yield:'3.6%',risk:'Low'}};
 const RE     = {condo:{name:'Urban Condo',price:'$320K',down:'$64K'},house:{name:'Suburban House',price:'$480K',down:'$96K'},commercial:{name:'Commercial Unit',price:'$750K',down:'$188K'},reit:{name:'REIT Fund',price:'$50K',down:'Full'}};
 
-export default function AdvancedTrading({ simulationId, portfolio, onAction }) {
+export default function AdvancedTrading({ simulationId, portfolio, liveStocks, onAction }) {
   const [tab, setTab] = useState('crypto');
   const [selectedAsset, setSelectedAsset] = useState('BTC');
   const [inputVal, setInputVal] = useState('');
@@ -14,14 +14,16 @@ export default function AdvancedTrading({ simulationId, portfolio, onAction }) {
   const [stopPrice, setStopPrice] = useState('');
   const [dcaTicker, setDcaTicker] = useState('SPY');
   const [dcaAmount, setDcaAmount] = useState('');
-  const [dripEnabled, setDripEnabled] = useState(portfolio?.drip_enabled || false);
+  const [dripEnabled, setDripEnabled] = useState(liveStocks?.drip_enabled ?? portfolio?.drip_enabled ?? false);
 
   const fmt = n => (n ?? 0).toLocaleString(undefined,{maximumFractionDigits:2});
-  const crypto_holdings = portfolio?.crypto_holdings || {};
-  const bonds = portfolio?.bond_holdings || [];
-  const re = portfolio?.real_estate || [];
-  const cash = portfolio?.cash || 0;
-  const prices = portfolio?.crypto_prices || {};
+
+  // Always prefer liveStocks — it reflects trades made since last quarter
+  const crypto_holdings = liveStocks?.crypto_holdings ?? portfolio?.crypto_holdings ?? {};
+  const bonds  = liveStocks?.bond_holdings ?? portfolio?.bond_holdings ?? [];
+  const re     = liveStocks?.real_estate   ?? portfolio?.real_estate   ?? [];
+  const cash   = liveStocks?.cash          ?? portfolio?.cash          ?? 0;
+  const prices = liveStocks?.crypto_prices ?? portfolio?.crypto_prices ?? {};
 
   const executeAction = (action) => { onAction(action); setInputVal(''); };
 

@@ -84,34 +84,29 @@ class StartSimulation(BaseModel):
 
 
 class UserAction(BaseModel):
-    # Core trade actions
-    action: str              # buy | sell | hold | take_loan | repay_debt
-                             # buy_crypto | sell_crypto
-                             # buy_bond   | sell_bond
-                             # buy_property
-                             # set_stop_loss | set_dca | toggle_drip
-    asset_type: str          # stocks | gold | other | debt | crypto | bonds | real_estate
-    amount: float = 0.0      # dollar amount or trigger price (stop_loss)
-    ticker: Optional[str] = None   # stock/crypto/bond/RE key e.g. "AAPL", "BTC", "TBILL_3M"
-    shares: Optional[float] = None # shares / oz / coins (preferred for sell)
+    action: str                         # buy | sell | hold | take_loan | repay_debt | buy_crypto | sell_crypto | buy_bond | buy_real_estate | set_stop_loss | set_dca | toggle_drip
+    asset_type: str = "stocks"          # stocks | gold | other | debt | crypto | bonds | real_estate
+    amount: float = 0.0
+    ticker: Optional[str] = None
+    shares: Optional[float] = None
     is_fraud: bool = False
-
-    # Automation helpers (DCA)
-    dca_amount: Optional[float] = None  # $/quarter for set_dca
-    dca_ticker: Optional[str]  = None
+    dca_amount: Optional[float] = None
+    dca_ticker: Optional[str] = None
 
     class Config:
-        # accept extra fields gracefully so future UI additions don't break
-        extra = "ignore"
+        extra = "ignore"                # never crash on unknown frontend fields
 
 
 class ProcessQuarterRequest(BaseModel):
     simulation_id: int
-    actions: list = []           # list of UserAction-compatible dicts OR UserAction objects
+    actions: list = []                  # accepts raw dicts OR UserAction dicts from frontend
     life_event_responses: dict = {}
     fraud_action: Optional[dict] = None
-    scam_response: Optional[dict] = None   # {scam_id, choice_id}
-    quiz_answer: Optional[int]   = None    # index of chosen quiz option
+    scam_response: Optional[dict] = None
+    quiz_answer: Optional[int] = None
+
+    class Config:
+        extra = "ignore"
 
 
 # ─── Auth Helpers ──────────────────────────────────────────────────────────
@@ -351,18 +346,15 @@ def process_quarter(
     fraud_system = active_fraud_systems.get(session_key, FraudDetectionSystem())
     active_fraud_systems[session_key] = fraud_system
 
-    # Convert actions
-    # Normalise: accept both plain dicts and UserAction objects (Pydantic v1/v2 safe)
-    actions = []
-    for a in req.actions:
+    # Normalise actions — frontend may send raw dicts or Pydantic objects
+    def _to_dict(a):
         if isinstance(a, dict):
-            actions.append(a)
-        elif hasattr(a, "model_dump"):   # Pydantic v2
-            actions.append(a.model_dump())
-        elif hasattr(a, "dict"):         # Pydantic v1
-            actions.append(a.dict())
-        else:
-            actions.append(dict(a))
+            return a
+        try:
+            return a.model_dump()   # Pydantic v2
+        except AttributeError:
+            return a.dict()         # Pydantic v1
+    actions = [_to_dict(a) for a in req.actions]
 
     # Process quarter
     result = engine.process_quarter(
@@ -692,7 +684,7 @@ def get_live_stocks(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Return current stock prices and holdings for the active simulation"""
+    """Return current prices + full live portfolio balances (cash, gold, debt, crypto)."""
     sim = db.query(Simulation).filter(
         Simulation.id == simulation_id,
         Simulation.user_id == current_user.id,
@@ -705,9 +697,11 @@ def get_live_stocks(
 
     from simulation_engine import STOCK_UNIVERSE
     if engine:
+        pf = engine.portfolio
         prices = engine.current_prices
         gold_price = engine.current_gold_price
-        holdings = {
+
+        stock_holdings = {
             t: {
                 "shares": h.shares,
                 "avg_cost": h.avg_cost_per_share,
@@ -717,22 +711,147 @@ def get_live_stocks(
                 "name": h.name,
                 "sector": h.sector,
             }
-            for t, h in engine.portfolio.stock_holdings.items()
+            for t, h in pf.stock_holdings.items()
             if h.shares > 0
+        }
+
+        crypto_holdings = {}
+        for sym, ch in (pf.crypto_holdings or {}).items():
+            cp = pf.crypto_prices.get(sym, 0)
+            crypto_holdings[sym] = {
+                **ch,
+                "current_price": cp,
+                "current_value": ch.get("coins", 0) * cp,
+                "unrealized_gain": ch.get("coins", 0) * (cp - ch.get("avg_cost", cp)),
+            }
+
+        return {
+            "cash":            round(pf.cash, 2),
+            "gold_oz":         round(pf.gold_oz, 4),
+            "loans":           round(pf.loans, 2),
+            "debt":            round(pf.debt, 2),
+            "drip_enabled":    pf.drip_enabled,
+            "stock_prices":    {t: round(p, 2) for t, p in prices.items()},
+            "gold_price_per_oz": round(gold_price, 2),
+            "crypto_prices":   {t: round(v, 6) for t, v in pf.crypto_prices.items()},
+            "holdings":        stock_holdings,
+            "crypto_holdings": crypto_holdings,
+            "bond_holdings":   pf.bond_holdings or [],
+            "real_estate":     pf.real_estate   or [],
+            "stock_universe": {
+                t: {**info, "current_price": round(prices.get(t, info["base_price"]), 2)}
+                for t, info in STOCK_UNIVERSE.items()
+            },
         }
     else:
         prices = {t: info["base_price"] for t, info in STOCK_UNIVERSE.items()}
-        gold_price = 1950.0
-        holdings = {}
+        return {
+            "cash": 0, "gold_oz": 0, "loans": 0, "debt": 0, "drip_enabled": False,
+            "stock_prices":    {t: round(p, 2) for t, p in prices.items()},
+            "gold_price_per_oz": 1950.0,
+            "crypto_prices":   {},
+            "holdings":        {},
+            "crypto_holdings": {},
+            "bond_holdings":   [],
+            "real_estate":     [],
+            "stock_universe": {
+                t: {**info, "current_price": round(prices.get(t, info["base_price"]), 2)}
+                for t, info in STOCK_UNIVERSE.items()
+            },
+        }
+
+
+@app.get("/api/simulation/{simulation_id}/transactions")
+def get_transactions(
+    simulation_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Full transaction log for a simulation."""
+    sim = db.query(Simulation).filter(
+        Simulation.id == simulation_id,
+        Simulation.user_id == current_user.id,
+    ).first()
+    if not sim:
+        raise HTTPException(status_code=404, detail="Simulation not found")
+
+    txns = (
+        db.query(Transaction)
+        .filter(Transaction.simulation_id == simulation_id)
+        .order_by(Transaction.quarter_number.asc(), Transaction.id.asc())
+        .all()
+    )
+    return {
+        "transactions": [
+            {
+                "id":         t.id,
+                "quarter":    t.quarter_number,
+                "action":     t.action,
+                "asset_type": t.asset_type,
+                "amount":     t.amount,
+                "price":      t.price_at_transaction,
+                "is_ethical": t.is_ethical,
+                "tax":        t.tax_implications,
+                "notes":      t.notes,
+            }
+            for t in txns
+        ]
+    }
+
+
+@app.post("/api/simulation/{simulation_id}/restart")
+def restart_simulation(
+    simulation_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Clone a simulation — same life_mode + crisis_pack, fresh engine."""
+    old_sim = db.query(Simulation).filter(
+        Simulation.id == simulation_id,
+        Simulation.user_id == current_user.id,
+    ).first()
+    if not old_sim:
+        raise HTTPException(status_code=404, detail="Simulation not found")
+
+    from simulation_engine import SimulationEngine
+    engine = SimulationEngine(old_sim.life_mode, old_sim.crisis_pack or "normal")
+    init = engine.get_initial_state()
+    portfolio = init["initial_portfolio"]
+
+    initial_stocks_dict = {
+        ticker: info["shares"]
+        for ticker, info in portfolio.get("stock_holdings", {}).items()
+    }
+
+    new_sim = Simulation(
+        user_id        = current_user.id,
+        life_mode      = old_sim.life_mode,
+        crisis_pack    = old_sim.crisis_pack,
+        current_quarter= 1,
+        initial_salary = portfolio["salary"],
+        initial_cash   = portfolio["cash"],
+        initial_stocks = initial_stocks_dict,
+        initial_stocks_value = portfolio["stocks"],
+        initial_gold   = portfolio["gold"],
+        initial_debt   = portfolio["debt"],
+        current_portfolio = portfolio,
+        is_active      = True,
+    )
+    db.add(new_sim)
+    db.commit()
+    db.refresh(new_sim)
+
+    new_key = f"{current_user.id}_{new_sim.id}"
+    active_simulations[new_key] = engine
+    active_fraud_systems[new_key] = FraudDetectionSystem()
 
     return {
-        "stock_prices": {t: round(p, 2) for t, p in prices.items()},
-        "gold_price_per_oz": round(gold_price, 2),
-        "holdings": holdings,
-        "stock_universe": {
-            t: {**info, "current_price": round(prices.get(t, info["base_price"]), 2)}
-            for t, info in STOCK_UNIVERSE.items()
-        },
+        "simulation_id": new_sim.id,
+        "session_key":   new_key,
+        "life_mode":     new_sim.life_mode,
+        "crisis_pack":   new_sim.crisis_pack,
+        "initial_state": init,
+        "message": f"New simulation #{new_sim.id} started",
     }
 
 

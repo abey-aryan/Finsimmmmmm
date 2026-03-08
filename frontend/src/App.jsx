@@ -150,6 +150,8 @@ export default function App() {
             sessionKey={sessionKey}
             initialState={initialState}
             onExit={exitSim}
+            onSpectate={() => setView2('spectator')}
+            onHistory={() => setView('history')}
           />
         )}
       </div>

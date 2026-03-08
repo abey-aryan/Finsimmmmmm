@@ -40,20 +40,18 @@ export default function DecisionPanel({
 
   const sentiment = quarterResult?.market_conditions?.sentiment || 'neutral';
 
-  // ── Portfolio values: liveStocks is freshest, fall back to quarterResult, then initialState (Q1 fix) ──
-  const portfolioRaw =
-    liveStocks                              // after first poll
-    || quarterResult?.portfolio             // after first quarter processed
-    || initialState?.initial_portfolio;    // Q1: before any quarter has processed
+  // liveStocks (polled every 15s) now carries cash/gold_oz/loans/debt directly
+  // fall back to quarterResult.portfolio then initialState only before first poll
+  const fallback = quarterResult?.portfolio || initialState?.initial_portfolio;
 
-  const availableCash    = portfolioRaw?.cash ?? 0;
-  const goldPriceOz      = liveStocks?.gold_price_per_oz ?? portfolioRaw?.gold_price_per_oz ?? 1950;
-  const goldOz           = portfolioRaw?.gold_oz ?? 0;
-  const loans            = portfolioRaw?.loans ?? 0;
-  const longTermDebt     = portfolioRaw?.debt ?? 0;
-  const totalDebt        = loans + longTermDebt;
-  const holdings         = liveStocks?.holdings ?? portfolioRaw?.stock_holdings ?? {};
-  const stockUniverse    = liveStocks?.stock_universe ?? {};
+  const availableCash = liveStocks?.cash     ?? fallback?.cash     ?? 0;
+  const goldOz        = liveStocks?.gold_oz  ?? fallback?.gold_oz  ?? 0;
+  const loans         = liveStocks?.loans    ?? fallback?.loans    ?? 0;
+  const longTermDebt  = liveStocks?.debt     ?? fallback?.debt     ?? 0;
+  const totalDebt     = loans + longTermDebt;
+  const goldPriceOz   = liveStocks?.gold_price_per_oz ?? fallback?.gold_price_per_oz ?? 1950;
+  const holdings      = liveStocks?.holdings      ?? fallback?.stock_holdings ?? {};
+  const stockUniverse = liveStocks?.stock_universe ?? {};
 
   const currentPrice = assetType === 'gold'
     ? goldPriceOz

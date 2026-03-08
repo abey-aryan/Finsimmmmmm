@@ -21,7 +21,7 @@ const ACTIVE_TABS = ['Portfolio','Trade','Decisions','Education','Chart','Leader
 const ENDED_TABS  = ['Report','Chart','Education','Leaderboard'];
 const fmt = n => Math.round(n||0).toLocaleString();
 
-export default function Dashboard({ simulationId, onExit, initialState }) {
+export default function Dashboard({ simulationId, onExit, initialState, onSpectate, onHistory }) {
   const { user, logout, theme, toggleTheme } = useAuth();
   const [tab, setTab]         = useState('Portfolio');
   const [qr, setQr]           = useState(null);
@@ -212,6 +212,32 @@ export default function Dashboard({ simulationId, onExit, initialState }) {
             >End Sim</button>
           )}
 
+          {/* History */}
+          {onHistory&&(
+            <button onClick={onHistory} style={{
+              background:'transparent', border:'1px solid rgba(255,255,255,0.09)',
+              color:'rgba(255,255,255,0.35)', padding:'4px 11px', borderRadius:7,
+              cursor:'pointer', fontFamily:"'Geist Mono',monospace", fontSize:'0.63rem',
+              transition:'all 160ms', whiteSpace:'nowrap', flexShrink:0,
+            }}
+            onMouseEnter={e=>{e.currentTarget.style.color='rgba(255,255,255,0.65)';e.currentTarget.style.borderColor='rgba(255,255,255,0.18)';}}
+            onMouseLeave={e=>{e.currentTarget.style.color='rgba(255,255,255,0.35)';e.currentTarget.style.borderColor='rgba(255,255,255,0.09)';}}
+            >📋 History</button>
+          )}
+
+          {/* Spectate */}
+          {onSpectate&&(
+            <button onClick={onSpectate} style={{
+              background:'transparent', border:'1px solid rgba(255,255,255,0.09)',
+              color:'rgba(255,255,255,0.35)', padding:'4px 11px', borderRadius:7,
+              cursor:'pointer', fontFamily:"'Geist Mono',monospace", fontSize:'0.63rem',
+              transition:'all 160ms', whiteSpace:'nowrap', flexShrink:0,
+            }}
+            onMouseEnter={e=>{e.currentTarget.style.color='rgba(255,255,255,0.65)';e.currentTarget.style.borderColor='rgba(255,255,255,0.18)';}}
+            onMouseLeave={e=>{e.currentTarget.style.color='rgba(255,255,255,0.35)';e.currentTarget.style.borderColor='rgba(255,255,255,0.09)';}}
+            >👁 Spectate</button>
+          )}
+
           {/* Sign out — always rightmost */}
           <button onClick={logout} style={{
             background:'transparent', border:'1px solid rgba(255,255,255,0.09)',
@@ -341,7 +367,7 @@ export default function Dashboard({ simulationId, onExit, initialState }) {
 
             {tab==='Trade'&&(
               <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:20,alignItems:'start'}}>
-                <AdvancedTrading simulationId={simulationId} portfolio={pf} onAction={a=>processQuarter([a],{},null,scamResp)}/>
+                <AdvancedTrading simulationId={simulationId} portfolio={pf} liveStocks={livePf} onAction={a=>processQuarter([a],{},null,scamResp)}/>
                 <EducationPanel newsFeed={qr?.news_feed} mentorAdvice={qr?.mentor_advice} quizData={quiz} portfolioMetrics={qr?.portfolio_metrics} quarterResult={qr}/>
               </div>
             )}
@@ -371,7 +397,7 @@ export default function Dashboard({ simulationId, onExit, initialState }) {
                         </div>
                       </div>
                       {qr.mentor_advice.reasoning?.slice(0,2).map((r,i)=>(
-                        <div key={i} style={{fontSize:'0.75rem',color:'rgba(255,255,255,0.45)',padding:'5px 0',borderBottom:'1px solid rgba(255,255,255,0.05)',lineHeight:1.6}}>→ {r}</div>
+                        <div key={i} style={{fontSize:'0.75rem',color:'var(--text-primary)',padding:'5px 0',borderBottom:'1px solid var(--border)',lineHeight:1.6}}>→ {r}</div>
                       ))}
                     </div>
                   )}

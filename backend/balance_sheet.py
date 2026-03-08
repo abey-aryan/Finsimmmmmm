@@ -228,67 +228,110 @@ def generate_investor_personality_report(behavioral_metrics: dict, history: list
     crash_held = crash_reactions.count("held")
     crash_sold = crash_reactions.count("sold")
 
-    # Personality classification logic
-    if panic_sells > 3 and fomo_buys > 3:
+    # ── Personality classification ────────────────────────────────────────
+    # Score each archetype; highest score wins. Ensures result varies with behavior.
+    n_decisions = max(total_quarters, 1)
+
+    scores = {
+        "Emotional Whiplash Trader": panic_sells * 18 + fomo_buys * 15,
+        "Nervous Saver":            panic_sells * 22 + max(0, 3 - leverage) * 4,
+        "Reckless Risk-Taker":      leverage * 18 + violations * 20,
+        "Warren Buffett Disciple":  (
+            crash_held * 20
+            + max(0, 1 - panic_sells) * 15
+            + max(0, 2 - fomo_buys) * 8
+            + max(0, 1 - leverage) * 8
+            + max(0, 1 - violations) * 10
+        ),
+        "Shadow Operator":          violations * 25 + leverage * 8,
+        "Balanced Strategist":      (
+            max(0, 2 - panic_sells) * 10
+            + max(0, 2 - fomo_buys) * 8
+            + max(0, 2 - leverage) * 6
+            + max(0, 1 - violations) * 8
+        ),
+    }
+
+    # Hard overrides for extreme behavior
+    if violations > 2:
+        personality = "Shadow Operator"
+    elif panic_sells > 3 and fomo_buys > 3:
         personality = "Emotional Whiplash Trader"
-        description = "You react to every market move with extremes. You sell in fear and buy in greed — the worst of both worlds. Markets punish emotional investors heavily over time."
-        strengths = ["High engagement", "Decisive action", "Quick to respond to news"]
-        weaknesses = ["Chases highs", "Panic sells lows", "High transaction costs", "Emotional decision-making"]
-        recommendations = [
-            "Implement a 48-hour rule before making any trade decision",
-            "Automate investments with dollar-cost averaging",
-            "Read 'The Psychology of Money' by Morgan Housel",
-        ]
-    elif panic_sells > 2 and leverage == 0:
+    elif panic_sells > 3 and leverage == 0:
         personality = "Nervous Saver"
-        description = "You're risk-averse to a fault. You flee at the first sign of trouble, missing the recovery gains. Your caution is admirable but leaves significant returns on the table."
-        strengths = ["Avoids catastrophic losses", "Preserves capital", "Good sleep at night"]
-        weaknesses = ["Misses recoveries", "Low long-term returns", "Cash drag"]
-        recommendations = [
-            "Keep a 'never sell' emergency fund separate from investments",
-            "Study historical market recoveries — every crash recovered",
-            "Consider target-date funds to automate rebalancing",
-        ]
     elif leverage > 3 and violations > 0:
         personality = "Reckless Risk-Taker"
-        description = "You live for the rush. Heavy leverage, grey-area decisions, and maximum exposure. You might win big once — but the math says eventually you'll blow up."
-        strengths = ["High upside potential", "Bold conviction", "Not afraid of volatility"]
-        weaknesses = ["Overleveraged", "Ethical blind spots", "One bad event = catastrophe", "Audit risk"]
-        recommendations = [
-            "Limit leverage to 1.5x maximum",
-            "Separate ethical risks from financial risks — legal trouble ends careers",
-            "Study LTCM collapse as a warning about leverage",
-        ]
-    elif crash_held > crash_sold and leverage <= 1 and panic_sells <= 1:
-        personality = "Warren Buffett Disciple"
-        description = "You held through crashes, avoided panic, and stayed disciplined. This is the single hardest and most rewarding investor behavior. Compounding will reward you enormously over time."
-        strengths = ["Emotionally disciplined", "Long-term oriented", "Understands market cycles", "Low costs"]
-        weaknesses = ["May underperform in momentum markets", "Slow to realize losses on bad positions"]
-        recommendations = [
-            "Continue holding diversified index funds through all cycles",
-            "Increase equity allocation if time horizon > 10 years",
-            "Consider small value tilt for additional expected return",
-        ]
-    elif violations > 2:
-        personality = "Shadow Operator"
-        description = "You found the grey areas and pushed them. Short-term gains came with long-term legal and reputational risk. The financial system has long memories."
-        strengths = ["Creative problem solver", "High short-term gains", "Tax minimization instinct"]
-        weaknesses = ["Legal exposure", "Reputational risk", "Ethical blind spots", "IRS scrutiny"]
-        recommendations = [
-            "Consult a licensed CPA for legitimate tax optimization",
-            "Understand the difference between tax avoidance (legal) and tax evasion (criminal)",
-            "Consider the reputational cost of financial shortcuts",
-        ]
     else:
-        personality = "Balanced Strategist"
-        description = "You maintained reasonable balance across risk, return, and ethics. You're on the right track — consistent, disciplined investing compounds into real wealth."
-        strengths = ["Balanced approach", "Consistent behavior", "Moderate risk awareness"]
-        weaknesses = ["Could optimize returns further", "Diversification could be improved"]
-        recommendations = [
-            "Fine-tune your asset allocation for your specific time horizon",
-            "Explore tax-loss harvesting for efficiency gains",
-            "Consider adding international diversification",
-        ]
+        personality = max(scores, key=scores.get)
+
+    ARCHETYPES = {
+        "Emotional Whiplash Trader": {
+            "description": "You react to every market move with extremes — selling in fear and buying in greed. Markets punish emotional investors heavily over time.",
+            "strengths": ["High engagement", "Decisive action"],
+            "weaknesses": ["Chases highs", "Panic sells lows", "High transaction costs"],
+            "recommendations": [
+                "Implement a 48-hour rule before any trade decision",
+                "Automate investments with dollar-cost averaging",
+                "Read 'The Psychology of Money' by Morgan Housel",
+            ],
+        },
+        "Nervous Saver": {
+            "description": "You flee at the first sign of trouble, missing recovery gains. Your caution preserves capital but leaves significant returns on the table.",
+            "strengths": ["Preserves capital", "Avoids catastrophic losses"],
+            "weaknesses": ["Misses recoveries", "Low long-term returns", "Cash drag"],
+            "recommendations": [
+                "Keep a 'never sell' emergency fund separate from investments",
+                "Study historical market recoveries — every crash recovered",
+                "Consider target-date funds to automate rebalancing",
+            ],
+        },
+        "Reckless Risk-Taker": {
+            "description": "Heavy leverage, grey-area decisions, maximum exposure. You might win big once — but the math says you'll eventually blow up.",
+            "strengths": ["High upside potential", "Bold conviction"],
+            "weaknesses": ["Overleveraged", "Ethical blind spots", "One bad event = catastrophe"],
+            "recommendations": [
+                "Limit leverage to 1.5x maximum",
+                "Separate ethical risks from financial risks",
+                "Study the LTCM collapse as a warning about leverage",
+            ],
+        },
+        "Warren Buffett Disciple": {
+            "description": "You held through crashes, avoided panic, and stayed disciplined. This is the hardest and most rewarding investor behavior. Compounding will reward you enormously.",
+            "strengths": ["Emotionally disciplined", "Long-term oriented", "Low costs"],
+            "weaknesses": ["May underperform in momentum markets", "Slow to cut losers"],
+            "recommendations": [
+                "Continue holding diversified index funds through all cycles",
+                "Increase equity allocation if time horizon > 10 years",
+                "Consider a small value tilt for additional expected return",
+            ],
+        },
+        "Shadow Operator": {
+            "description": "You found the grey areas and pushed them. Short-term gains came with long-term legal and reputational risk. The financial system has a long memory.",
+            "strengths": ["Creative problem solver", "Tax minimization instinct"],
+            "weaknesses": ["Legal exposure", "Reputational risk", "IRS scrutiny"],
+            "recommendations": [
+                "Consult a licensed CPA for legitimate tax optimization",
+                "Understand tax avoidance (legal) vs tax evasion (criminal)",
+                "Consider the reputational cost of financial shortcuts",
+            ],
+        },
+        "Balanced Strategist": {
+            "description": "You maintained reasonable balance across risk, return, and ethics. Consistent, disciplined investing compounds into real wealth over time.",
+            "strengths": ["Balanced approach", "Consistent behavior", "Moderate risk awareness"],
+            "weaknesses": ["Could optimize returns further", "Diversification could improve"],
+            "recommendations": [
+                "Fine-tune asset allocation for your time horizon",
+                "Explore tax-loss harvesting for efficiency gains",
+                "Consider adding international diversification",
+            ],
+        },
+    }
+
+    archetype = ARCHETYPES.get(personality, ARCHETYPES["Balanced Strategist"])
+    description    = archetype["description"]
+    strengths      = archetype["strengths"]
+    weaknesses     = archetype["weaknesses"]
+    recommendations = archetype["recommendations"]
 
     # Final net worth
     final_nw = history[-1]["net_worth"] if history else 0
