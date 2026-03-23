@@ -1,9 +1,36 @@
 import React, { useState, useEffect, createContext, useContext } from 'react';
+
+class ErrorBoundary extends React.Component {
+  constructor(props) { super(props); this.state = { error: null }; }
+  static getDerivedStateFromError(e) { return { error: e }; }
+  componentDidCatch(e, info) { console.error('App crash:', e, info); }
+  render() {
+    if (this.state.error) {
+      return (
+        <div style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',
+          background:'#02040a',color:'#e2eaf8',fontFamily:'monospace',padding:32,flexDirection:'column',gap:16}}>
+          <div style={{fontSize:'2rem'}}>⚠️</div>
+          <div style={{fontSize:'1.1rem',fontWeight:700}}>Something went wrong — check console</div>
+          <div style={{fontSize:'0.8rem',color:'#7d9dc0',maxWidth:500,textAlign:'center'}}>
+            {this.state.error?.message || 'Unknown error'}
+          </div>
+          <button onClick={()=>{this.setState({error:null});window.location.reload();}}
+            style={{marginTop:8,padding:'8px 20px',background:'#3b9eff',color:'#fff',
+              border:'none',borderRadius:8,cursor:'pointer',fontFamily:'monospace',fontSize:'0.8rem'}}>
+            Reload
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 import Dashboard from './components/Dashboard';
 import Login from './components/Login';
 import Register from './components/Register';
 import SimulationSetup from './components/SimulationSetup';
 import SimulationHistory from './components/SimulationHistory';
+import HowToPlay from './components/HowToPlay';
 import SpectatorMode from './components/SpectatorMode';
 import './styles/global.css';
 
@@ -51,6 +78,7 @@ export default function App() {
   const [loading, setLoading]         = useState(true);
   const [theme, setTheme]             = useState('dark');
   const [view2, setView2]             = useState(null);
+  const [historyReturn, setHistoryReturn] = useState('setup'); // where back goes from history
 
   useEffect(() => {
     const token = localStorage.getItem('fb_token');
@@ -66,7 +94,7 @@ export default function App() {
             setInitialState(persisted.initialState);
             setView('dashboard');
           } else {
-            setView('setup');
+            setView('setup'); // returning user, no active sim — skip tutorial
           }
         })
         .catch(() => {
@@ -91,7 +119,14 @@ export default function App() {
       setInitialState(persisted.initialState);
       setView('dashboard');
     } else {
-      setView('setup');
+      // Show tutorial only on very first login (no prior visit recorded)
+      const hasVisited = localStorage.getItem('fb_visited');
+      if (!hasVisited) {
+        localStorage.setItem('fb_visited', '1');
+        setView('howtoplay');
+      } else {
+        setView('setup');
+      }
     }
   };
 
@@ -135,14 +170,16 @@ export default function App() {
   }
 
   return (
+    <ErrorBoundary>
     <AuthContext.Provider value={{ user, logout, theme, toggleTheme }}>
       <div className="app-root">
         {view === 'login'    && <Login onLogin={login} onRegister={() => setView('register')} />}
         {view === 'register' && <Register onRegister={login} onLogin={() => setView('login')} />}
-        {view === 'history'  && user && <SimulationHistory onSelect={startSim} onExit={() => setView('setup')} />}
+        {view === 'howtoplay' && user && <HowToPlay onDone={() => setView('setup')} />}
+        {view === 'history'  && user && <SimulationHistory onSelect={startSim} onExit={() => setView(historyReturn)} fromDashboard={historyReturn === 'dashboard'} />}
         {view2 === 'spectator' && <SpectatorMode onExit={() => setView2(null)} />}
         {view !== 'dashboard' && view2 !== 'spectator' && view === 'setup' && user && (
-          <SimulationSetup onStart={startSim} onViewHistory={() => setView('history')} onSpectate={() => setView2('spectator')} />
+          <SimulationSetup onStart={startSim} onViewHistory={() => { setHistoryReturn('setup'); setView('history'); }} onSpectate={() => setView2('spectator')} onHowToPlay={() => setView('howtoplay')} />
         )}
         {view === 'dashboard' && view2 !== 'spectator' && user && simulationId && (
           <Dashboard
@@ -151,10 +188,11 @@ export default function App() {
             initialState={initialState}
             onExit={exitSim}
             onSpectate={() => setView2('spectator')}
-            onHistory={() => setView('history')}
+            onHistory={() => { setHistoryReturn('dashboard'); setView('history'); }}
           />
         )}
       </div>
     </AuthContext.Provider>
+    </ErrorBoundary>
   );
 }

@@ -218,18 +218,19 @@ def _calculate_financial_rating(
 
 def generate_investor_personality_report(behavioral_metrics: dict, history: list) -> dict:
     """Generate end-of-simulation investor personality profile"""
-    panic_sells = behavioral_metrics.get("panic_sell_count", 0)
-    fomo_buys = behavioral_metrics.get("panic_buy_count", 0)
-    leverage = behavioral_metrics.get("leverage_usage_count", 0)
-    violations = behavioral_metrics.get("ethical_violations", 0)
+    panic_sells   = behavioral_metrics.get("panic_sell_count", 0)
+    fomo_buys     = behavioral_metrics.get("panic_buy_count", 0)
+    leverage      = behavioral_metrics.get("leverage_usage_count", 0)
+    violations    = behavioral_metrics.get("ethical_violations", 0)
+    disc_holds    = behavioral_metrics.get("disciplined_hold_count", 0)
     crash_reactions = behavioral_metrics.get("crash_reactions", [])
 
     total_quarters = len(history)
-    crash_held = crash_reactions.count("held")
+    crash_held = crash_reactions.count("held") + disc_holds  # combine both sources
     crash_sold = crash_reactions.count("sold")
 
-    # ── Personality classification ────────────────────────────────────────
-    # Score each archetype; highest score wins. Ensures result varies with behavior.
+    # ── Score each archetype from all available behavioral signals ────────
+    # Uses both crash_reactions (from process_quarter) AND explicit counters
     n_decisions = max(total_quarters, 1)
 
     scores = {

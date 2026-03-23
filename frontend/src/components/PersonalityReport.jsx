@@ -55,17 +55,29 @@ export default function PersonalityReport({ report, onNewSim }) {
   const pr = report.personality_report || report;
   const tax = report.tax_efficiency || {};
   const fs  = report.final_stats || {};
-  const { investor_name, personality, description, strengths, weaknesses,
+  const { personality, description, strengths, weaknesses,
           recommendations, panic_index, risk_appetite, discipline_score,
           behavioral_stats, score_grades, type_probabilities, stats } = pr;
 
-  const displayName = investor_name || personality || 'Unknown';
+  // ML model name takes priority — it's based on actual action-by-action analysis
+  // Fall back to rule-based personality if ML not available
   const mlName = pr.ml_investor_name || '';
   const mlDesc = pr.ml_description || '';
   const mlStrengths = pr.ml_strengths || [];
   const mlWeaknesses = pr.ml_weaknesses || [];
   const mlRecs = pr.ml_recommendations || [];
-  const emoji = TYPE_ICONS[displayName] || '📊';
+
+  // Single unified name: prefer ML classification (more accurate), fall back to rule-based
+  const primaryName = mlName || personality || 'Unknown';
+  const primaryDesc = mlName ? mlDesc : (description || '');
+  const primaryStrengths = mlName ? mlStrengths : (strengths || []);
+  const primaryWeaknesses = mlName ? mlWeaknesses : (weaknesses || []);
+  const primaryRecs = mlName ? mlRecs : (recommendations || []);
+
+  // Show rule-based as secondary label only when it differs
+  const secondaryName = (mlName && personality && mlName !== personality) ? personality : null;
+
+  const emoji = TYPE_ICONS[primaryName] || TYPE_ICONS[personality] || '📊';
   const bs = behavioral_stats || stats || {};
   const grades = score_grades || {};
 
@@ -75,13 +87,12 @@ export default function PersonalityReport({ report, onNewSim }) {
       <div className="card" style={{ textAlign: 'center', padding: '48px 40px', marginBottom: 24, background: 'linear-gradient(160deg, var(--surface), var(--surface-2))', borderColor: 'var(--accent)44' }}>
         <div style={{ fontSize: '5rem', marginBottom: 16 }}>{emoji}</div>
         <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', color: 'var(--accent)', letterSpacing: '0.3em', textTransform: 'uppercase', marginBottom: 8 }}>Your Investor Personality</div>
-        <div style={{ fontFamily: 'var(--font-display)', fontSize: '2.2rem', fontWeight: 800, marginBottom: 20 }}>{displayName}</div>
-        <div style={{ color: 'var(--text-secondary)', maxWidth: 580, margin: '0 auto', lineHeight: 1.7, fontSize: '0.95rem' }}>{description}</div>
-        {mlName && mlName !== displayName && (
-          <div style={{ marginTop: 16, padding: '10px 20px', background: 'rgba(0,212,255,0.07)', borderRadius: 10, display: 'inline-block' }}>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: 'var(--text-muted)', marginBottom: 4 }}>ML BEHAVIOR MODEL CLASSIFICATION</div>
-            <div style={{ fontFamily: 'var(--font-display)', fontSize: '1rem', color: 'var(--accent)' }}>{mlName}</div>
-            {mlDesc && <div style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', marginTop: 4 }}>{mlDesc}</div>}
+        <div style={{ fontFamily: 'var(--font-display)', fontSize: '2.2rem', fontWeight: 800, marginBottom: 16 }}>{primaryName}</div>
+        <div style={{ color: 'var(--text-secondary)', maxWidth: 580, margin: '0 auto', lineHeight: 1.7, fontSize: '0.95rem' }}>{primaryDesc}</div>
+        {secondaryName && (
+          <div style={{ marginTop: 14, padding: '6px 16px', background: 'var(--surface-2)', borderRadius: 20, display: 'inline-block', border: '1px solid var(--border)' }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.65rem', color: 'var(--text-muted)' }}>Rule-based profile: </span>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.65rem', color: 'var(--text-secondary)' }}>{secondaryName}</span>
           </div>
         )}
       </div>
@@ -131,20 +142,20 @@ export default function PersonalityReport({ report, onNewSim }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="card">
             <div className="card-title" style={{ marginBottom: 14, color: 'var(--green)' }}>✅ Strengths</div>
-            {(strengths||[]).map((s,i) => <div key={i} style={{ display:'flex', gap:10, padding:'10px 14px', background:'var(--green-dim)', borderRadius:8, marginBottom:8 }}><span style={{color:'var(--green)'}}>▸</span><span style={{fontSize:'0.85rem'}}>{s}</span></div>)}
+            {primaryStrengths.map((s,i) => <div key={i} style={{ display:'flex', gap:10, padding:'10px 14px', background:'var(--green-dim)', borderRadius:8, marginBottom:8 }}><span style={{color:'var(--green)'}}>▸</span><span style={{fontSize:'0.85rem'}}>{s}</span></div>)}
           </div>
           <div className="card">
             <div className="card-title" style={{ marginBottom: 14, color: 'var(--red)' }}>⚠️ Blind Spots</div>
-            {(weaknesses||[]).map((w,i) => <div key={i} style={{ display:'flex', gap:10, padding:'10px 14px', background:'var(--red-dim)', borderRadius:8, marginBottom:8 }}><span style={{color:'var(--red)'}}>▸</span><span style={{fontSize:'0.85rem'}}>{w}</span></div>)}
+            {primaryWeaknesses.map((w,i) => <div key={i} style={{ display:'flex', gap:10, padding:'10px 14px', background:'var(--red-dim)', borderRadius:8, marginBottom:8 }}><span style={{color:'var(--red)'}}>▸</span><span style={{fontSize:'0.85rem'}}>{w}</span></div>)}
           </div>
         </div>
       </div>
 
-      <TypeProbabilities probs={type_probabilities} />
+      {type_probabilities && Object.keys(type_probabilities).length > 0 && <TypeProbabilities probs={type_probabilities} />}
 
       <div className="card" style={{ marginBottom: 24 }}>
         <div className="card-title" style={{ marginBottom: 16, color: 'var(--accent)' }}>💡 Personalized Recommendations</div>
-        {(recommendations||[]).map((r,i) => (
+        {primaryRecs.map((r,i) => (
           <div key={i} style={{ display:'flex', gap:16, padding:'14px 16px', background:'var(--surface-2)', borderRadius:10, marginBottom:12 }}>
             <div style={{ fontFamily:'var(--font-display)', fontSize:'1rem', color:'var(--accent)', minWidth:28, fontWeight:700 }}>0{i+1}</div>
             <div style={{ fontSize:'0.875rem', lineHeight:1.6 }}>{r}</div>

@@ -1,9 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
-export default function EducationPanel({ newsFeed, mentorAdvice, quizData, portfolioMetrics, quarterResult }) {
+export default function EducationPanel({ newsFeed, mentorAdvice, quizData, portfolioMetrics, quarterResult, onQuizAnswer, quizAnswer: externalAnswer }) {
   const [tab, setTab] = useState('news');
-  const [quizAnswer, setQuizAnswer] = useState(null);
+  const [localAnswer, setLocalAnswer] = useState(null);
   const [quizRevealed, setQuizRevealed] = useState(false);
+  // Use external lifted state if provided, otherwise local
+  const quizAnswer = externalAnswer ?? localAnswer;
+  const setQuizAnswer = (ans) => { setLocalAnswer(ans); if (onQuizAnswer) onQuizAnswer(ans); };
+  // Reset when new quiz arrives (new quarter)
+  useEffect(() => { setLocalAnswer(null); setQuizRevealed(false); }, [quizData?.q]);
 
   const fmt = n => (n ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
   const fmtPct = n => `${n >= 0 ? '+' : ''}${(n ?? 0).toFixed(2)}%`;

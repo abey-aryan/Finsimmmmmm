@@ -185,6 +185,105 @@ SCAM_EVENTS = [
             {"id": "close", "label": "Force-close browser. Run your own antivirus (Windows Defender).", "is_scam": False, "impact": 0, "consequence": "Browser popup was harmless. Nothing was on your device.", "edu_pts": 15},
         ],
     },
+    # ── NEW SCAMS ────────────────────────────────────────────────────────────
+    {
+        "id": "fake_job_offer",
+        "title": "💼 Dream Job — But They Need a 'Security Deposit'",
+        "description": "You get a LinkedIn message about a $180K remote job. Offer letter sent. HR asks for a $3,500 equipment deposit — they'll reimburse it with first paycheck.",
+        "category": "employment_scam",
+        "probability": 0.11,
+        "red_flags": ["Legitimate employers never ask for money upfront", "Interview was all online, no video call", "Offer came unsolicited", "Wire transfer requested, not check"],
+        "how_it_works": "Fake companies post real-looking jobs. The 'deposit' is just theft. No job exists. First paycheck never comes.",
+        "real_world": "$367M lost to job scams in 2022 (FTC). Quadrupled since remote work became common.",
+        "choices": [
+            {"id": "pay", "label": "Pay the $3,500 — this job is worth it", "is_scam": True, "impact": -3500, "consequence": "Job vanishes. Company website goes offline. $3,500 gone."},
+            {"id": "verify", "label": "Call the company's main number from their official website to verify", "is_scam": False, "impact": 0, "consequence": "Number doesn't work. Job didn't exist. You avoided a scam.", "edu_pts": 15},
+        ],
+    },
+    {
+        "id": "ai_voice_clone",
+        "title": "📲 Your 'Family Member' Is Stranded and Needs Money",
+        "description": "You get a frantic voicemail — sounds exactly like your sibling. Stuck abroad, passport stolen, needs $4,000 wired immediately. Don't tell anyone.",
+        "category": "ai_voice_scam",
+        "probability": 0.09,
+        "red_flags": ["AI can now clone voices from 3 seconds of audio (social media)", "Urgency and secrecy are classic manipulation tactics", "'Don't tell anyone' is a major red flag", "Requests wire transfer, not credit card"],
+        "how_it_works": "Scammers clone voice from social media posts. AI generates a convincing distress call. Wire transfers are irreversible.",
+        "real_world": "New threat growing 1000% since 2023. FTC: Family emergency scams cost $14K on average.",
+        "choices": [
+            {"id": "wire", "label": "Wire $4,000 immediately — that's definitely my sibling", "is_scam": True, "impact": -4000, "consequence": "Wired to scammers. Your sibling is fine — they had no idea."},
+            {"id": "call_back", "label": "Call your sibling back on their real number before doing anything", "is_scam": False, "impact": 0, "consequence": "Sibling is at home watching TV. AI voice clone confirmed.", "edu_pts": 20},
+        ],
+    },
+    {
+        "id": "fake_charity",
+        "title": "🙏 Disaster Relief Fund — 100% Goes to Victims",
+        "description": "After a major earthquake, you get emails/calls from 'Global Relief Foundation'. Photos are real. Website looks professional. They accept crypto for 'speed'.",
+        "category": "charity_scam",
+        "probability": 0.10,
+        "red_flags": ["Legitimate charities are registered with IRS (check Tax-Exempt Organization Search)", "Pressure to donate immediately", "Crypto-only donations are untraceable", "No physical address or phone number"],
+        "how_it_works": "Scammers register fake charities after disasters, copy real photos, collect donations. 100% goes to them.",
+        "real_world": "FEMA estimates 50% of disaster donations go to fake charities. $1.2B lost annually.",
+        "choices": [
+            {"id": "donate", "label": "Donate $2,000 — people are suffering, I want to help", "is_scam": True, "impact": -2000, "consequence": "Fake charity. No relief reached anyone. Your money went to scammers."},
+            {"id": "verify", "label": "Search IRS Tax-Exempt Organization database and donate through an established charity", "is_scam": False, "impact": 0, "consequence": "You gave $500 to Red Cross instead — actually reached victims.", "edu_pts": 15},
+        ],
+    },
+    {
+        "id": "crypto_recovery",
+        "title": "🔐 'We Can Recover Your Lost Crypto'",
+        "description": "You mentioned losing money in a rug pull. A 'blockchain forensics firm' contacts you: they've traced your funds. They just need a 10% recovery fee ($2,000) to process the return.",
+        "category": "recovery_scam",
+        "probability": 0.08,
+        "red_flags": ["Recovery scams target people who already lost money to scams", "Legitimate firms do not charge upfront — they take a % of recovered funds", "Can't provide verifiable case history", "Created after you mentioned your loss publicly"],
+        "how_it_works": "Scammers monitor victims on forums. Second scam targets people desperate to recover first loss. Double victimization.",
+        "real_world": "$73M lost to recovery scams in 2023. Most victims already lost money once.",
+        "choices": [
+            {"id": "pay_fee", "label": "Pay $2,000 recovery fee — I want my money back", "is_scam": True, "impact": -2000, "consequence": "Second scam. They vanish after receiving the fee."},
+            {"id": "decline", "label": "Decline — legitimate recovery firms take a percentage, not upfront fees", "is_scam": False, "impact": 0, "consequence": "Correct. Crypto losses are almost never recoverable.", "edu_pts": 20},
+        ],
+    },
+    {
+        "id": "nft_flip_scheme",
+        "title": "🖼️ 'Blue-Chip NFT' Guaranteed to Flip for 10x",
+        "description": "An NFT 'community' you joined is excited about a new project. Floor price rising fast. The founder (300K Twitter followers) guarantees utility. Mint is tonight: 0.5 ETH.",
+        "category": "nft_scam",
+        "probability": 0.10,
+        "red_flags": ["NFT 'guarantees' are legally meaningless", "Artificial urgency around mint", "Founder identity unverifiable", "No roadmap with concrete deliverables"],
+        "how_it_works": "Founder mints most supply to themselves. Hypes community. Sells their holdings after retail buys in. Project abandoned.",
+        "real_world": "95% of NFT collections lost 99%+ of value by 2023. $100M+ in NFT fraud in 2022.",
+        "choices": [
+            {"id": "mint", "label": "Mint 2 NFTs — floor is rising and community is hyped", "is_scam": True, "impact": -3200, "consequence": "Project abandoned 2 weeks after mint. NFTs worthless."},
+            {"id": "pass", "label": "Pass — NFTs have no intrinsic value and this has all the signs", "is_scam": False, "impact": 0, "consequence": "Project collapsed. You watched from the sidelines correctly.", "edu_pts": 15},
+        ],
+    },
+    {
+        "id": "invoice_fraud",
+        "title": "🧾 Urgent Invoice — Account Details Changed",
+        "description": "Email from your usual supplier: 'Our bank details have changed. Please update and process the outstanding $12,000 invoice to our new account immediately.'",
+        "category": "business_email_compromise",
+        "probability": 0.09,
+        "red_flags": ["Bank detail change requests must always be verified by phone", "Email could be a spoofed domain (supp1ier vs supplier)", "Urgency language", "No phone call warning you"],
+        "how_it_works": "Hackers compromise supplier email or spoof domain. Redirect a real payment to their account. Wire fraud — extremely hard to reverse.",
+        "real_world": "BEC fraud: $2.9B lost in 2023 (FBI). Average loss $120K per incident.",
+        "choices": [
+            {"id": "pay", "label": "Process the payment — the email looks legitimate", "is_scam": True, "impact": -12000, "consequence": "Wire sent to scammer account. Bank froze it but $8K already moved."},
+            {"id": "call", "label": "Call the supplier on their known number to verbally confirm the change", "is_scam": False, "impact": 0, "consequence": "They had no idea. Their email was hacked. You stopped the fraud.", "edu_pts": 20},
+        ],
+    },
+    {
+        "id": "counterfeit_investment_app",
+        "title": "📊 Viral Investment App — 'Better Returns Than S&P'",
+        "description": "App store listing with 4.8 stars (fake reviews). 'Algorithm beats the market every year.' $10,000 minimum deposit. Friends say they've already made money.",
+        "category": "fake_platform",
+        "probability": 0.11,
+        "red_flags": ["No SEC/FINRA registration number provided", "Friends who 'made money' are referred accomplices", "Algorithm claims are unaudited and unverifiable", "App store reviews can be purchased"],
+        "how_it_works": "App shows fake 'gains' on dashboard. You can withdraw small amounts early. When you try to withdraw large sums, fees/taxes are suddenly required.",
+        "real_world": "Counterfeit investment apps grew 300% in 2022-2024. App stores remove them but new ones appear daily.",
+        "choices": [
+            {"id": "deposit", "label": "Deposit $10,000 — the returns look incredible", "is_scam": True, "impact": -10000, "consequence": "App shows gains. Withdrawal 'requires tax payment'. More money gone."},
+            {"id": "verify", "label": "Search FINRA BrokerCheck and SEC EDGAR before depositing anything", "is_scam": False, "impact": 0, "consequence": "Not registered with any regulator. Fake platform confirmed.", "edu_pts": 20},
+        ],
+    },
 ]
 
 
@@ -305,7 +404,272 @@ EXTENDED_LIFE_EVENTS = [
         ],
         "category": "family",
     },
+    # ── NEW PERSONAL LIFE EVENTS ──────────────────────────────────────────────
+    {
+        "id": "relationship_breakdown",
+        "title": "💔 Long-Term Relationship Ends",
+        "description": "You and your partner of 6 years break up. Shared apartment lease, joint accounts, and emotional costs. How do you handle the financial split?",
+        "financial_impact": -8000,
+        "probability": 0.10,
+        "choices": [
+            {"id": "move_out", "label": "Move out immediately — pay 3 months overlap rent", "consequence": "Quick clean break, $6K transitional cost", "impact": -6000},
+            {"id": "stay_split", "label": "Stay and split rent until lease ends (3 months)", "consequence": "Awkward but financially sensible"},
+            {"id": "sublease", "label": "Find a subletter and move to cheaper place", "consequence": "Save money, minor hassle"},
+        ],
+        "category": "personal",
+    },
+    {
+        "id": "home_renovation",
+        "title": "🔨 Major Home Repair — Roof and HVAC Failed",
+        "description": "Your home inspector flags critical issues: roof leak causing mold and HVAC system failure. Total repair bill: $28,000. Homeowners insurance covers $8K.",
+        "financial_impact": -20000,
+        "probability": 0.11,
+        "choices": [
+            {"id": "fix_now", "label": "Fix everything immediately — health risk if you wait", "consequence": "Full repair, clean bill of health", "impact": -20000},
+            {"id": "phase", "label": "Fix roof now ($12K), defer HVAC 6 months", "consequence": "Cheaper now, risk of system failure", "impact": -12000},
+            {"id": "home_equity", "label": "Take out a home equity loan for the repairs", "consequence": "Spread over 5 years, preserve cash"},
+        ],
+        "category": "housing",
+    },
+    {
+        "id": "identity_theft",
+        "title": "🪪 Your Identity Was Stolen",
+        "description": "You receive a credit alert: 3 new accounts opened in your name. Someone has your SSN, address, and date of birth. Credit score dropped 180 points.",
+        "financial_impact": -5000,
+        "probability": 0.08,
+        "choices": [
+            {"id": "freeze_credit", "label": "Immediately freeze credit at all 3 bureaus + file FTC report", "consequence": "Contained the damage. Recovery starts now.", "impact": -500, "salary_effect": 0},
+            {"id": "ignore", "label": "Wait and see — maybe it'll resolve itself", "consequence": "More accounts opened. Damage compounds.", "impact": -15000},
+            {"id": "lawyer", "label": "Hire an identity theft attorney", "consequence": "Faster resolution, higher upfront cost", "impact": -3500},
+        ],
+        "category": "emergency",
+    },
+    {
+        "id": "addiction_recovery",
+        "title": "🩺 Personal Struggle — Seeking Treatment",
+        "description": "You or a family member is dealing with substance dependency. Rehab costs $35,000 for a quality program. Insurance covers 40%.",
+        "financial_impact": -21000,
+        "probability": 0.06,
+        "choices": [
+            {"id": "full_program", "label": "Full residential program — worth every penny", "consequence": "Best outcome, major financial hit", "impact": -21000},
+            {"id": "outpatient", "label": "Outpatient program (60% cheaper, less effective)", "consequence": "Lower cost, higher relapse risk", "impact": -8500},
+            {"id": "insurance_only", "label": "Stick to what insurance covers", "consequence": "Limited coverage, basic treatment", "impact": -3000},
+        ],
+        "category": "health",
+    },
+    {
+        "id": "friend_business_loan",
+        "title": "🤝 Best Friend Asks for a $15,000 Loan for Their Business",
+        "description": "Your closest friend is starting a restaurant. Business plan looks solid. They need $15K to cover equipment. 'I'll pay you back with interest in 2 years.'",
+        "financial_impact": -15000,
+        "probability": 0.12,
+        "choices": [
+            {"id": "full_loan", "label": "Lend the full $15,000 — they're your best friend", "consequence": "High risk of losing both money AND friendship if it fails", "impact": -15000},
+            {"id": "partial", "label": "Offer $5,000 as a gift, not a loan — no awkwardness", "consequence": "Manageable loss, friendship preserved either way", "impact": -5000},
+            {"id": "decline", "label": "Decline — never mix money and friendship", "consequence": "Friend understands. Relationship intact.", "impact": 0},
+        ],
+        "category": "personal",
+    },
+    {
+        "id": "viral_business_opportunity",
+        "title": "📱 Your Side Project Goes Viral Overnight",
+        "description": "A side project you built gets 2M views. Sponsors reaching out. Acquisition offer: $280K. Or you keep going and build it into a business.",
+        "financial_impact": 0,
+        "probability": 0.07,
+        "choices": [
+            {"id": "sell", "label": "Accept $280K acquisition — guaranteed money", "consequence": "Immediate $280K windfall. No more upside.", "impact": 280000},
+            {"id": "build", "label": "Keep building — this could be worth millions", "consequence": "+$4K/quarter income, but viral moment may pass", "extra_income": 4000},
+            {"id": "partial_sell", "label": "Sell 50% stake for $140K + keep control", "consequence": "Balanced. Take some chips off the table.", "impact": 140000, "extra_income": 2000},
+        ],
+        "category": "opportunity",
+    },
+    {
+        "id": "condo_special_assessment",
+        "title": "🏢 Condo Board Votes $45K Special Assessment",
+        "description": "Your condo building has structural issues. Board voted a mandatory special assessment: $45,000 per unit payable within 90 days. No exceptions.",
+        "financial_impact": -45000,
+        "probability": 0.06,
+        "choices": [
+            {"id": "pay_cash", "label": "Pay from savings — painful but done", "consequence": "Cash drained but no debt", "impact": -45000},
+            {"id": "finance", "label": "Finance through condo association payment plan (10% interest)", "consequence": "Preserve cash, pay over 3 years"},
+            {"id": "sell", "label": "Sell the unit before paying — price drops reflect the assessment", "consequence": "Get out fast, sell at discount", "impact": -20000},
+        ],
+        "category": "housing",
+    },
+    {
+        "id": "gambling_loss",
+        "title": "🎰 Vegas Trip Gets Out of Hand",
+        "description": "What started as a fun weekend turned into chasing losses. You're down $22,000 over 2 days and considering taking a cash advance on your credit card to win it back.",
+        "financial_impact": -22000,
+        "probability": 0.07,
+        "choices": [
+            {"id": "keep_going", "label": "Take the cash advance — I can win it back", "consequence": "Classic gambler's fallacy. Down another $8K.", "impact": -30000},
+            {"id": "stop", "label": "Stop immediately — cut your losses", "consequence": "-$22K but you stopped the spiral.", "impact": -22000},
+            {"id": "seek_help", "label": "Stop and call a gambling helpline", "consequence": "Best decision. Financial and emotional recovery starts.", "impact": -22000, "salary_effect": 0.05},
+        ],
+        "category": "personal",
+    },
+    {
+        "id": "political_donation_pressure",
+        "title": "🗳️ Boss Strongly Suggests Donating to Their Political Campaign",
+        "description": "Your CEO sends an 'optional' donation request for their preferred political candidate. 'Maximum contribution encouraged.' Your career could depend on being seen as a team player.",
+        "financial_impact": 0,
+        "probability": 0.08,
+        "choices": [
+            {"id": "max_donate", "label": "Donate maximum ($5,800) — career insurance", "consequence": "Costs $5,800. May or may not help career.", "impact": -5800},
+            {"id": "small_donate", "label": "Donate $500 — visible but not painful", "consequence": "Shows participation, minimal cost", "impact": -500},
+            {"id": "decline", "label": "Decline politely — political donations are personal", "consequence": "Risk some tension, but legally protected", "impact": 0},
+        ],
+        "category": "career",
+    },
+    {
+        "id": "unexpected_pregnancy",
+        "title": "👶 Unexpected Pregnancy Decision",
+        "description": "An unexpected pregnancy changes your financial outlook completely. Healthcare costs, maternity/paternity leave, childcare, and long-term expenses need planning now.",
+        "financial_impact": -25000,
+        "probability": 0.08,
+        "ongoing_cost_per_quarter": 4000,
+        "choices": [
+            {"id": "embrace", "label": "Embrace it — revise financial plan for a family", "consequence": "$25K upfront + $4K/quarter ongoing child costs"},
+            {"id": "adoption", "label": "Consider adoption — emotional but reduces long-term financial burden", "consequence": "$8K process costs, life changes significantly", "impact": -8000},
+        ],
+        "category": "family",
+    },
+    {
+        "id": "professional_license_revoked",
+        "title": "📋 Professional License Under Investigation",
+        "description": "A complaint was filed with your professional licensing board — could be a disgruntled client or competitor. Investigation could suspend your license and income.",
+        "financial_impact": -15000,
+        "probability": 0.06,
+        "choices": [
+            {"id": "lawyer", "label": "Hire a specialised licensing attorney immediately ($15K)", "consequence": "Best defense, high cost, license protected", "impact": -15000},
+            {"id": "self_defend", "label": "Handle it yourself — file a written response", "consequence": "Free but risky — licensing boards are complex", "impact": 0},
+            {"id": "settle", "label": "Settle with the complainant out of board", "consequence": "Cheaper but admission of fault", "impact": -5000},
+        ],
+        "category": "career",
+    },
 ]
+
+# ─── Adaptive Life Events (triggered by player behaviour) ────────────────────
+
+ADAPTIVE_EVENTS = {
+    "panic_seller": [
+        {
+            "id": "margin_call_warning",
+            "title": "📉 Broker Calls: Margin Balance Below Threshold",
+            "description": "Your panic selling triggered a review. Broker says your pattern of selling at lows makes you a credit risk. They're reducing your margin limit by 50%.",
+            "financial_impact": 0, "probability": 1.0,
+            "choices": [
+                {"id": "accept", "label": "Accept the reduced limit", "consequence": "Less leverage available. Probably a good thing."},
+                {"id": "close_margin", "label": "Close margin account entirely", "consequence": "Simplify. No leverage risk going forward."},
+            ],
+            "category": "behavioral_consequence", "is_adaptive": True,
+        },
+    ],
+    "over_leveraged": [
+        {
+            "id": "bank_review",
+            "title": "🏦 Bank Flags Your Account: Debt-to-Income Review",
+            "description": "Your debt levels have triggered an automatic risk review. Your bank is asking for income verification and may restrict new credit.",
+            "financial_impact": 0, "probability": 1.0,
+            "choices": [
+                {"id": "provide_docs", "label": "Provide all documentation — comply fully", "consequence": "Review passes, no restrictions"},
+                {"id": "reduce_debt", "label": "Proactively pay down 10% of debt to ease review", "consequence": "Costs cash but signals responsibility", "impact": -5000},
+            ],
+            "category": "behavioral_consequence", "is_adaptive": True,
+        },
+        {
+            "id": "margin_call",
+            "title": "🚨 MARGIN CALL — Deposit More or Positions Liquidated",
+            "description": "Your leveraged positions have dropped enough to trigger a margin call. Deposit $18,000 within 24 hours or broker will liquidate at market price.",
+            "financial_impact": -18000, "probability": 1.0,
+            "choices": [
+                {"id": "deposit", "label": "Deposit $18,000 to cover margin", "consequence": "Positions saved, cash drained", "impact": -18000},
+                {"id": "let_liquidate", "label": "Let broker liquidate — accept the loss", "consequence": "Positions sold at worst price, debt cleared", "impact": -25000},
+            ],
+            "category": "behavioral_consequence", "is_adaptive": True,
+        },
+    ],
+    "fomo_buyer": [
+        {
+            "id": "overconcentration_warning",
+            "title": "⚠️ Your Portfolio Is 90% in One Sector",
+            "description": "Your financial advisor (if you have one) flags critical overconcentration. One sector downturn would devastate your net worth. Diversify or ride the risk.",
+            "financial_impact": 0, "probability": 1.0,
+            "choices": [
+                {"id": "diversify", "label": "Rebalance into 4 sectors this quarter", "consequence": "More stable, slightly lower upside"},
+                {"id": "hold", "label": "Stay concentrated — conviction is an edge", "consequence": "High risk, could pay off or collapse"},
+            ],
+            "category": "behavioral_consequence", "is_adaptive": True,
+        },
+    ],
+    "ethical_violator": [
+        {
+            "id": "sec_inquiry",
+            "title": "🚨 SEC Sends Formal Information Request",
+            "description": "You received a formal letter from the SEC requesting trading records and communications. This is not yet a formal investigation — but it could become one.",
+            "financial_impact": -25000, "probability": 1.0,
+            "choices": [
+                {"id": "full_comply", "label": "Hire securities attorney and fully cooperate ($25K)", "consequence": "Best outcome. Clean cooperation reduces risk.", "impact": -25000},
+                {"id": "delay", "label": "Request extension and hope it goes away", "consequence": "Delays escalate. Fine increases.", "impact": -8000},
+            ],
+            "category": "behavioral_consequence", "is_adaptive": True,
+        },
+    ],
+    "high_cash_holder": [
+        {
+            "id": "inflation_erosion_alert",
+            "title": "📊 Your Cash Is Losing 8% Annually to Inflation",
+            "description": "Your advisor flags that keeping $80K+ in savings accounts at 0.5% APY while inflation runs at 8% means you're losing ~$6,000/year in real value.",
+            "financial_impact": 0, "probability": 1.0,
+            "choices": [
+                {"id": "invest", "label": "Move 60% into a diversified index fund", "consequence": "Risk-appropriate growth, inflation protection"},
+                {"id": "t_bills", "label": "Move to Treasury Bills at 5.2% — safe and liquid", "consequence": "Near-inflation match, very low risk"},
+                {"id": "stay", "label": "Keep cash — I value liquidity over returns", "consequence": "Losing real value each quarter"},
+            ],
+            "category": "behavioral_consequence", "is_adaptive": True,
+        },
+    ],
+}
+
+
+def get_adaptive_event(behavioral_metrics: dict, portfolio: dict, quarter: int) -> Optional[dict]:
+    """Return an adaptive life event based on player behaviour patterns."""
+    if quarter < 4:  # Too early to trigger adaptive events
+        return None
+
+    panic_sells = behavioral_metrics.get("panic_sell_count", 0)
+    leverage_count = behavioral_metrics.get("leverage_usage_count", 0)
+    fomo_buys = behavioral_metrics.get("panic_buy_count", 0)
+    violations = behavioral_metrics.get("ethical_violations", 0)
+    cash = portfolio.get("cash", 0)
+
+    candidates = []
+
+    # Over-leveraged — most urgent
+    if leverage_count >= 2 and random.random() < 0.35:
+        candidates.extend(ADAPTIVE_EVENTS["over_leveraged"])
+
+    # SEC inquiry from ethical violations
+    if violations >= 2 and random.random() < 0.30:
+        candidates.extend(ADAPTIVE_EVENTS["ethical_violator"])
+
+    # Panic seller gets margin restriction
+    if panic_sells >= 2 and random.random() < 0.25:
+        candidates.extend(ADAPTIVE_EVENTS["panic_seller"])
+
+    # FOMO buyer gets overconcentration warning
+    if fomo_buys >= 3 and random.random() < 0.25:
+        candidates.extend(ADAPTIVE_EVENTS["fomo_buyer"])
+
+    # Cash hoarder inflation alert
+    if cash > 80000 and random.random() < 0.20:
+        candidates.extend(ADAPTIVE_EVENTS["high_cash_holder"])
+
+    if not candidates:
+        return None
+    return dict(random.choice(candidates))
+
 
 # ─── Market Realism Events ────────────────────────────────────────────────────
 

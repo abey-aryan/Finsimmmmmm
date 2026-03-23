@@ -20,7 +20,7 @@ const fmt = n => {
   return (n ?? 0) < 0 ? `-$${str}` : `$${str}`;
 };
 
-export default function SimulationHistory({ onSelect, onExit }) {
+export default function SimulationHistory({ onSelect, onExit, fromDashboard }) {
   const [sims, setSims]             = useState([]);
   const [loading, setLoading]       = useState(true);
   const [selected, setSelected]     = useState(null);
@@ -347,7 +347,7 @@ export default function SimulationHistory({ onSelect, onExit }) {
           style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8,
             padding: '8px 18px', cursor: 'pointer', color: 'var(--text-secondary)',
             fontFamily: 'var(--font-mono)', fontSize: '0.78rem' }}>
-          ← Back to Setup
+          {fromDashboard ? "← Back to Dashboard" : "← Back to Setup"}
         </button>
       </div>
 

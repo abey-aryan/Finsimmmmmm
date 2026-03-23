@@ -155,36 +155,68 @@ def score_investor_behavior(behavior_log: list) -> dict:
     if not behavior_log:
         return _empty_report()
 
-    n           = len(behavior_log)
-    panic_sells = sum(1 for e in behavior_log if e.get('action')=='sell' and e.get('market_sentiment') in ('crash','bear'))
-    fomo_buys   = sum(1 for e in behavior_log if e.get('action')=='buy'  and e.get('market_sentiment') in ('boom','bull'))
-    disc_holds  = sum(1 for e in behavior_log if e.get('action')=='hold' and e.get('market_sentiment') in ('crash','bear'))
-    leverages   = sum(1 for e in behavior_log if e.get('action')=='take_loan')
+    n = len(behavior_log)
+
+    # Normalise action names — engine stores 'buy_stocks', 'buy_crypto', 'sell_stocks' etc.
+    def _norm(a):
+        if a in ('buy','buy_stocks','buy_gold','buy_crypto','buy_bond','buy_real_estate'):
+            return 'buy'
+        if a in ('sell','sell_stocks','sell_crypto','sell_gold'):
+            return 'sell'
+        if a == 'take_loan':
+            return 'take_loan'
+        return 'hold'
+
+    normed = [dict(e, action=_norm(e.get('action','hold'))) for e in behavior_log]
+
+    panic_sells = sum(1 for e in normed if e['action']=='sell' and e.get('market_sentiment') in ('crash','bear'))
+    fomo_buys   = sum(1 for e in normed if e['action']=='buy'  and e.get('market_sentiment') in ('boom','bull'))
+    disc_holds  = sum(1 for e in normed if e['action']=='hold' and e.get('market_sentiment') in ('crash','bear'))
+    leverages   = sum(1 for e in normed if e['action']=='take_loan')
     eth_viol    = sum(1 for e in behavior_log if not e.get('is_ethical', True))
-    crash_total = sum(1 for e in behavior_log if e.get('market_sentiment') in ('crash','bear'))
+    # Aggressive buying in any market (overtrading signal)
+    total_buys  = sum(1 for e in normed if e['action']=='buy')
+    total_sells = sum(1 for e in normed if e['action']=='sell')
+    crash_total = sum(1 for e in normed if e.get('market_sentiment') in ('crash','bear'))
     resilience  = disc_holds / max(crash_total, 1)
 
-    panic_index     = min(100, panic_sells*18 + eth_viol*5)
-    risk_appetite   = min(100, fomo_buys*12  + leverages*15)
-    discipline_score= max(0,   100 - panic_sells*15 - fomo_buys*10 - leverages*8 - eth_viol*12)
+    panic_index      = min(100, panic_sells*18 + eth_viol*5)
+    risk_appetite    = min(100, fomo_buys*12 + leverages*15 + total_buys*3)
+    discipline_score = max(0,   100 - panic_sells*15 - fomo_buys*8 - leverages*8 - eth_viol*12)
 
-    # Score-based classification — avoids always defaulting to Disciplined
+    # Weighted scoring — each archetype accumulates points from behaviour
     scores = {
-        0: panic_sells * 25 + max(0, fomo_buys - 1) * 5,           # Panic Seller
-        1: fomo_buys * 20 + max(0, panic_sells - 1) * 5,            # FOMO Buyer
-        2: max(0, n - 4) * 12,                                       # Overtrader (many actions)
-        3: disc_holds * 18 + max(0, 2 - panic_sells) * 10,          # Disciplined
-        4: leverages * 22 + eth_viol * 30,                           # Speculative
+        0: panic_sells * 30 + total_sells * 8,                          # Panic Seller
+        1: fomo_buys * 25 + (total_buys * 6 if fomo_buys > 0 else 0),  # FOMO Buyer
+        2: max(0, (total_buys + total_sells) - 3) * 14,                 # Overtrader
+        3: disc_holds * 20 + max(0, 3 - panic_sells) * 8,              # Disciplined
+        4: leverages * 25 + eth_viol * 35,                              # Speculative
     }
-    # Ethical violation = immediate speculative
-    if eth_viol > 0:
+
+    # Hard overrides first
+    if eth_viol >= 2:
         ptype = 4
+    elif panic_sells >= 3 and fomo_buys >= 3:
+        ptype = 0  # Emotional — lean panic
+    elif panic_sells >= 2 and fomo_buys == 0 and leverages == 0:
+        ptype = 0  # Clear panic seller
+    elif fomo_buys >= 3 and panic_sells == 0:
+        ptype = 1  # Clear FOMO
+    elif leverages >= 3:
+        ptype = 4  # Speculative
+    elif (total_buys + total_sells) >= (n * 0.8) and n >= 4:
+        ptype = 2  # Overtrader — acting almost every quarter
     else:
         ptype = max(scores, key=scores.get)
-        # Tiebreak: if top two are within 10 pts and n<4, default disciplined
-        sorted_scores = sorted(scores.values(), reverse=True)
-        if n < 4 and sorted_scores[0] - sorted_scores[1] < 15:
-            ptype = 3
+        # Only default to Disciplined if they actually held through crashes
+        if ptype == 3 and disc_holds == 0 and crash_total > 0:
+            # Held nothing through crashes — they just happened to not trade
+            # Check if they mostly bought (slight FOMO) or mostly sold (slight panic)
+            if total_buys > total_sells:
+                ptype = 1  # Mild FOMO
+            elif total_sells > 0:
+                ptype = 0  # Mild panic
+            # else: genuinely passive -> keep Disciplined
 
     TYPES = {
         0:('Panic Seller','You sell into lows and miss recoveries.',

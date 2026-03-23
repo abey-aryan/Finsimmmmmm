@@ -81,6 +81,7 @@ class Token(BaseModel):
 class StartSimulation(BaseModel):
     life_mode: str
     crisis_pack: str = "normal"
+    max_quarters: int = 0  # 0 = unlimited
 
 
 class UserAction(BaseModel):
@@ -196,21 +197,39 @@ def get_me(current_user: User = Depends(get_current_user)):
 # ─── Simulation Routes ─────────────────────────────────────────────────────
 @app.get("/api/simulation/life-modes")
 def get_life_modes():
-    return {
-        mode.value: {
+    result = {}
+    for mode, cfg in LIFE_MODE_CONFIG.items():
+        result[mode.value] = {
             "name": mode.value.replace("_", " ").title(),
-            **{k: v for k, v in cfg.items() if k != "tax_bracket"},
+            "description": cfg.get("description", ""),
+            "icon": cfg.get("icon", "📊"),
+            "salary": cfg.get("salary", 0),
+            "salary_variance": cfg.get("salary_variance", 0),
+            "cash": cfg.get("cash", 0),
+            "cash_variance": cfg.get("cash_variance", 0),
+            "debt": cfg.get("debt", 0),
+            "debt_variance": cfg.get("debt_variance", 0),
+            "initial_gold_oz": cfg.get("initial_gold_oz", 0),
+            "risk_tolerance": cfg.get("risk_tolerance", 0.5),
+            "ongoing_expense_per_quarter": cfg.get("ongoing_expense_per_quarter", 0),
+            "remittance_per_quarter": cfg.get("remittance_per_quarter", 0),
+            "initial_crypto": cfg.get("initial_crypto", {}),
         }
-        for mode, cfg in LIFE_MODE_CONFIG.items()
-    }
+    return result
 
 
 @app.get("/api/simulation/crisis-packs")
 def get_crisis_packs():
-    return {
-        pack.value: cfg
-        for pack, cfg in CRISIS_PACK_CONFIG.items()
-    }
+    result = {}
+    for pack, cfg in CRISIS_PACK_CONFIG.items():
+        result[pack.value] = {
+            "description": cfg.get("description", ""),
+            "volatility_multiplier": cfg.get("volatility_multiplier", 1.0),
+            "market_trend": cfg.get("market_trend", 0.07),
+            "inflation_range": list(cfg.get("inflation_range", [0.02, 0.04])),
+            "sector_bias": cfg.get("sector_bias", {}),
+        }
+    return result
 
 
 @app.get("/api/simulation/list")
@@ -247,8 +266,9 @@ def start_simulation(
     current_user: User = Depends(get_current_user),
 ):
     # Create DB record
-    engine = SimulationEngine(data.life_mode, data.crisis_pack)
+    engine = SimulationEngine(data.life_mode, data.crisis_pack, max_quarters=data.max_quarters)
     initial = engine.get_initial_state()
+    initial["max_quarters"] = data.max_quarters
     portfolio = initial["initial_portfolio"]
 
     # Convert stock holdings dict to {ticker: shares} format
@@ -267,8 +287,12 @@ def start_simulation(
         initial_stocks_value=portfolio["stocks"],
         initial_gold=portfolio["gold"],
         initial_debt=portfolio["debt"],
-        current_portfolio=portfolio,  # Save initial portfolio state
+        current_portfolio=portfolio,
     )
+    # Store max_quarters in current_portfolio metadata
+    if not sim.current_portfolio:
+        sim.current_portfolio = {}
+    sim.current_portfolio["_max_quarters"] = data.max_quarters
     db.add(sim)
     db.commit()
     db.refresh(sim)
@@ -340,7 +364,10 @@ def process_quarter(
         # Restore portfolio from database
         _restore_portfolio_from_db(sim, engine)
         # Fast-forward to current quarter
-        engine.quarter = sim.current_quarter
+        engine.total_quarter = sim.current_quarter
+        # Restore calendar quarter (1-4) and year from total
+        engine.quarter = ((sim.current_quarter - 1) % 4) + 1
+        engine.year = engine.year + (sim.current_quarter - 1) // 4
         active_simulations[session_key] = engine
 
     fraud_system = active_fraud_systems.get(session_key, FraudDetectionSystem())
@@ -375,7 +402,7 @@ def process_quarter(
     for i, action in enumerate(actions):
         transaction = Transaction(
             simulation_id=sim.id,
-            quarter_number=result.quarter,
+            quarter_number=engine.total_quarter,
             action=action.get("action", "hold"),
             asset_type=action.get("asset_type", ""),
             amount=action.get("amount", 0.0),
@@ -388,7 +415,7 @@ def process_quarter(
     # Save quarter record
     qr = QuarterRecord(
         simulation_id=sim.id,
-        quarter_number=result.quarter,
+        quarter_number=engine.total_quarter,  # absolute (1-N), not calendar (1-4)
         year=result.year,
         cash=result.portfolio.cash,
         stocks_value=result.portfolio.stocks_value(),
@@ -411,14 +438,193 @@ def process_quarter(
     db.add(qr)
 
     # Update simulation with current portfolio state for restoration after restart
-    sim.current_quarter = engine.quarter
+    sim.current_quarter = engine.total_quarter
     sim.current_portfolio = result.portfolio.to_dict()
     db.commit()
+
+    # Check if max_quarters reached
+    max_q = (sim.current_portfolio or {}).get("_max_quarters", 0)
+    sim_ended = (max_q > 0 and engine.total_quarter > max_q)
 
     return {
         "quarter_result": result_dict,
         "balance_sheet": balance_sheet,
         "wealth_history": engine.get_wealth_history(),
+        "simulation_ended": sim_ended,
+        "total_quarter": engine.total_quarter,
+        "max_quarters": max_q,
+    }
+
+
+@app.get("/api/simulation/{simulation_id}/resume")
+def resume_simulation(
+    simulation_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return the last quarter result + wealth history so Dashboard can restore its state."""
+    sim = db.query(Simulation).filter(
+        Simulation.id == simulation_id,
+        Simulation.user_id == current_user.id,
+    ).first()
+    if not sim:
+        raise HTTPException(status_code=404, detail="Simulation not found")
+
+    quarters = db.query(QuarterRecord).filter(
+        QuarterRecord.simulation_id == simulation_id
+    ).order_by(QuarterRecord.quarter_number).all()
+
+    if not quarters:
+        # No quarters played yet — nothing to restore
+        return {"quarter_result": None, "balance_sheet": None, "wealth_history": []}
+
+    last = quarters[-1]
+
+    # Rebuild a quarter_result dict matching what process_quarter returns
+    quarter_result = {
+        "quarter":        last.quarter_number,
+        "year":           last.year,
+        "net_worth":      last.net_worth,
+        "cash":           last.cash,
+        "stocks_value":   last.stocks_value,
+        "gold_value":     last.gold_value,
+        "total_assets":   last.total_assets,
+        "total_debt":     last.total_debt,
+        "quarterly_pnl":  last.quarterly_profit_loss,
+        "salary_received": last.salary_income,
+        "tax_paid":       last.tax_paid,
+        "life_events":    last.life_events or [],
+        "market_events":  last.market_events or [],
+        "fraud_events":   last.fraud_events or [],
+        "scam_events":    [],
+        "achievements_earned": [],
+        "rank_info":      None,
+        "quiz":           None,
+        "mentor_advice":  None,
+        "news_feed":      [],
+        "portfolio_metrics": {},
+        "market_conditions": {
+            "sentiment":      last.market_sentiment,
+            "inflation_rate": last.inflation_rate,
+            "interest_rate":  last.interest_rate,
+            "stock_price_changes": {},
+        },
+    }
+
+    # Rebuild wealth_history timeline
+    wealth_history = [
+        {
+            "label":     f"Q{q.quarter_number} {q.year}",
+            "net_worth": q.net_worth,
+            "assets":    q.total_assets,
+            "liabilities": q.total_debt,
+            "pnl":       q.quarterly_profit_loss,
+        }
+        for q in quarters
+    ]
+
+    # Rebuild balance_sheet from last quarter record
+    balance_sheet = generate_balance_sheet(quarter_result, current_user.name, sim.life_mode)
+
+    return {
+        "quarter_result":  quarter_result,
+        "balance_sheet":   balance_sheet,
+        "wealth_history":  wealth_history,
+        "current_quarter": sim.current_quarter,
+        "is_active":       sim.is_active,
+    }
+
+
+@app.get("/api/simulation/{simulation_id}/quarter-summary")
+def get_quarter_summary(
+    simulation_id: int,
+    q: int = 0,  # 0 = latest
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return a rich summary for a specific quarter (or latest)."""
+    sim = db.query(Simulation).filter(
+        Simulation.id == simulation_id,
+        Simulation.user_id == current_user.id,
+    ).first()
+    if not sim:
+        raise HTTPException(status_code=404, detail="Simulation not found")
+
+    quarters = db.query(QuarterRecord).filter(
+        QuarterRecord.simulation_id == simulation_id
+    ).order_by(QuarterRecord.quarter_number).all()
+
+    if not quarters:
+        return {"summary": None}
+
+    # Pick requested quarter or latest
+    if q > 0:
+        rec = next((x for x in quarters if x.quarter_number == q), quarters[-1])
+    else:
+        rec = quarters[-1]
+
+    prev = next((x for x in quarters if x.quarter_number == rec.quarter_number - 1), None)
+
+    # Net worth change
+    prev_nw  = prev.net_worth if prev else (sim.initial_cash + sim.initial_stocks_value + sim.initial_gold - sim.initial_debt)
+    nw_delta = rec.net_worth - prev_nw
+    nw_pct   = (nw_delta / max(abs(prev_nw), 1)) * 100
+
+    # Cumulative return from start
+    initial_nw = sim.initial_cash + sim.initial_stocks_value + sim.initial_gold - sim.initial_debt
+    total_return = ((rec.net_worth - initial_nw) / max(abs(initial_nw), 1)) * 100
+
+    # Build wealth timeline for sparkline
+    timeline = [
+        {"q": x.quarter_number, "nw": round(x.net_worth, 0), "pnl": round(x.quarterly_profit_loss, 0)}
+        for x in quarters
+    ]
+
+    # Performance classification
+    if nw_pct >= 10:   perf = "exceptional"
+    elif nw_pct >= 4:  perf = "strong"
+    elif nw_pct >= 0:  perf = "positive"
+    elif nw_pct >= -4: perf = "slight_loss"
+    else:              perf = "significant_loss"
+
+    # Max quarters from stored metadata
+    meta = sim.current_portfolio or {}
+    max_q = meta.get("_max_quarters", 0)
+
+    return {
+        "summary": {
+            "quarter": rec.quarter_number,
+            "year": rec.year,
+            "sentiment": rec.market_sentiment,
+            # Portfolio snapshot
+            "net_worth":   round(rec.net_worth, 2),
+            "cash":        round(rec.cash, 2),
+            "stocks_value":round(rec.stocks_value, 2),
+            "gold_value":  round(rec.gold_value, 2),
+            "total_assets":round(rec.total_assets, 2),
+            "total_debt":  round(rec.total_debt, 2),
+            # Quarter P&L
+            "pnl":         round(nw_delta, 2),
+            "pnl_pct":     round(nw_pct, 2),
+            "performance": perf,
+            # Cumulative
+            "total_return_pct": round(total_return, 2),
+            # Income / expenses
+            "salary_income": round(rec.salary_income, 2),
+            "tax_paid":      round(rec.tax_paid, 2),
+            "net_income":    round(rec.salary_income - rec.tax_paid, 2),
+            # Events this quarter
+            "market_events": rec.market_events or [],
+            "life_events":   rec.life_events or [],
+            # Trend
+            "timeline":    timeline,
+            # Progress
+            "quarters_played": len(quarters),
+            "max_quarters": max_q,
+            "quarters_remaining": max(0, max_q - len(quarters)) if max_q > 0 else None,
+            # Previous quarter comparison
+            "prev_net_worth": round(prev_nw, 2),
+        }
     }
 
 
@@ -500,13 +706,22 @@ def end_simulation(
         history = []
         metrics = {}
 
-    # Build behavior_log for ML scorer (each quarter's primary action)
+    # Build behavior_log for ML scorer — one entry per quarter
+    # is_ethical tracks per-quarter: True unless that quarter had a fraud action
     behavior_log = []
     for h in engine.history if engine else []:
+        raw_action = h.get("user_primary_action", "hold")
+        # Normalise to buy/sell/hold/take_loan
+        def _norm(a):
+            if a in ('buy','buy_stocks','buy_gold','buy_crypto','buy_bond','buy_real_estate'): return 'buy'
+            if a in ('sell','sell_stocks','sell_crypto','sell_gold'): return 'sell'
+            if a == 'take_loan': return 'take_loan'
+            return 'hold'
         behavior_log.append({
-            "action": h.get("user_primary_action", "hold"),
+            "action": _norm(raw_action),
+            "raw_action": raw_action,
             "market_sentiment": h.get("market_conditions", {}).get("sentiment", "neutral"),
-            "is_ethical": (metrics.get("ethical_violations", 0) == 0),
+            "is_ethical": len(h.get("fraud_events", [])) == 0,
             "quarter_pnl": h.get("quarterly_pnl", 0),
         })
     # score_investor_behavior uses behavior_model.pkl if loaded, else heuristic
@@ -600,6 +815,73 @@ def end_simulation(
     }
 
 
+# ─── Simulation Report (for reloading ended sims) ─────────────────────────
+@app.get("/api/simulation/{simulation_id}/report")
+def get_simulation_report(
+    simulation_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Fetch saved report for an ended simulation (used on page reload)."""
+    sim = db.query(Simulation).filter(
+        Simulation.id == simulation_id,
+        Simulation.user_id == current_user.id,
+    ).first()
+    if not sim:
+        raise HTTPException(status_code=404, detail="Not found")
+
+    profile = db.query(BehavioralProfile).filter(
+        BehavioralProfile.simulation_id == simulation_id
+    ).first()
+
+    quarters = db.query(QuarterRecord).filter(
+        QuarterRecord.simulation_id == simulation_id
+    ).all()
+    total_tax    = sum(q.tax_paid for q in quarters)
+    total_income = sum(q.salary_income for q in quarters)
+    final_nw     = quarters[-1].net_worth if quarters else 0
+    initial_nw   = (sim.initial_cash or 0) + (sim.initial_stocks_value or 0) + (sim.initial_gold or 0) - (sim.initial_debt or 0)
+    total_return = ((final_nw - initial_nw) / max(abs(initial_nw), 1)) * 100
+
+    tax_engine   = TaxEngine()
+    tax_eff      = tax_engine.calculate_tax_efficiency_score(total_tax, total_income)
+
+    if profile:
+        personality_report = {
+            "personality":      profile.investor_personality,
+            "description":      profile.personality_description,
+            "strengths":        profile.strengths or [],
+            "weaknesses":       profile.weaknesses or [],
+            "recommendations":  profile.recommendations or [],
+            "panic_index":      0,
+            "risk_appetite":    0,
+            "discipline_score": 0,
+            "behavioral_stats": {},
+            "score_grades":     {},
+            "ml_investor_name": profile.investor_personality,
+            "ml_description":   profile.personality_description,
+            "ml_strengths":     profile.strengths or [],
+            "ml_weaknesses":    profile.weaknesses or [],
+            "ml_recommendations": profile.recommendations or [],
+        }
+    else:
+        personality_report = {"personality": "No Data", "description": "Report not available."}
+
+    return {
+        "personality_report": personality_report,
+        "tax_efficiency":     tax_eff,
+        "final_stats": {
+            "final_net_worth":  round(final_nw, 2),
+            "initial_net_worth": round(initial_nw, 2),
+            "total_return_pct": round(total_return, 2),
+            "quarters_played":  len(quarters),
+            "total_tax_paid":   round(total_tax, 2),
+            "ethical_score":    profile.ethical_score if profile else 100,
+        },
+        "is_active": sim.is_active,
+    }
+
+
 # ─── Fraud Routes ──────────────────────────────────────────────────────────
 @app.get("/api/fraud/actions")
 def get_fraud_actions(current_user: User = Depends(get_current_user)):
@@ -654,8 +936,10 @@ def get_public_simulations(db: Session = Depends(get_db)):
             QuarterRecord.simulation_id == sim.id
         ).order_by(QuarterRecord.id.desc()).first()
 
-        net_worth = last_qr.net_worth if last_qr else (sim.initial_cash + sim.initial_stocks_value)
-        initial_nw = sim.initial_cash + sim.initial_stocks_value - sim.initial_debt
+        net_worth = last_qr.net_worth if last_qr else (
+            (sim.initial_cash or 0) + (sim.initial_stocks_value or 0)
+        )
+        initial_nw = (sim.initial_cash or 0) + (sim.initial_stocks_value or 0) - (sim.initial_debt or 0)
         total_return = ((net_worth - initial_nw) / max(abs(initial_nw), 1)) * 100 if initial_nw != 0 else 0
 
         results.append({
@@ -814,14 +1098,21 @@ def restart_simulation(
         raise HTTPException(status_code=404, detail="Simulation not found")
 
     from simulation_engine import SimulationEngine
-    engine = SimulationEngine(old_sim.life_mode, old_sim.crisis_pack or "normal")
+    # Preserve max_quarters from original simulation
+    old_meta = old_sim.current_portfolio or {}
+    old_max_q = old_meta.get("_max_quarters", 0)
+    engine = SimulationEngine(old_sim.life_mode, old_sim.crisis_pack or "normal", max_quarters=old_max_q)
     init = engine.get_initial_state()
+    init["max_quarters"] = old_max_q
     portfolio = init["initial_portfolio"]
 
     initial_stocks_dict = {
         ticker: info["shares"]
         for ticker, info in portfolio.get("stock_holdings", {}).items()
     }
+
+    restart_portfolio = dict(portfolio)
+    restart_portfolio["_max_quarters"] = old_max_q
 
     new_sim = Simulation(
         user_id        = current_user.id,
@@ -834,7 +1125,7 @@ def restart_simulation(
         initial_stocks_value = portfolio["stocks"],
         initial_gold   = portfolio["gold"],
         initial_debt   = portfolio["debt"],
-        current_portfolio = portfolio,
+        current_portfolio = restart_portfolio,
         is_active      = True,
     )
     db.add(new_sim)

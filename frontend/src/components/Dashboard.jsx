@@ -39,17 +39,60 @@ export default function Dashboard({ simulationId, onExit, initialState, onSpecta
   const [pendScam, setPendScam]   = useState(null);
   const [scamResp, setScamResp]   = useState(null);
   const [quiz, setQuiz]           = useState(null);
+  const [quizAnswer, setQuizAnswer] = useState(null); // lifted so it can be sent on processQuarter
   const [newAchs, setNewAchs]     = useState([]);
   const [rankInfo, setRankInfo]   = useState(null);
+  const [qSummary, setQSummary]   = useState(null);  // quarter summary panel
+  const [showSummary, setShowSummary] = useState(false);
+  const [pendingActions, setPendingActions] = useState([]);  // cross-component action queue
+  const [dataReady, setDataReady] = useState(false); // true once stocks or resume resolves
 
   const notify = useCallback((msg,type='info') => {
     setNotif({msg,type});
     setTimeout(()=>setNotif(null),5000);
   },[]);
 
+  // Add an action to the shared queue (called by AdvancedTrading, DecisionPanel)
+  const addToQueue = useCallback((action) => {
+    setPendingActions(prev => [...prev, action]);
+    notify(`Queued: ${action.action?.replace(/_/g,' ')} ${action.ticker||action.asset_type||''}`, 'info');
+  }, [notify]);
+
+  // Clear queue (called after processQuarter)
+  const clearQueue = useCallback(() => setPendingActions([]), []);
+  // Remove one item from queue by index
+  const removeFromQueue = useCallback((idx) => setPendingActions(prev => prev.filter((_,i) => i !== idx)), []);
+
+  // On mount — restore last quarter state so returning from History shows current sim
+  useEffect(()=>{
+    if(!simulationId) return;
+    apiCall(`/simulation/${simulationId}/resume`).then(d=>{
+      // Always mark ready — even fresh sims with no quarter_result need this
+      setDataReady(true);
+      if(!d.quarter_result) return; // no quarters played yet, fresh sim
+      setQr(d.quarter_result);
+      setBs(d.balance_sheet);
+      setHist(d.wealth_history||[]);
+      setQ(d.current_quarter || d.quarter_result.quarter);
+      setYr(d.quarter_result.year);
+      if(!d.is_active){
+        setEnded(true);
+        setTab('Report');
+        // Fetch saved personality report for ended sim
+        apiCall(`/simulation/${simulationId}/report`).then(rep=>{
+          setFinal(rep);
+          setDataReady(true);
+        }).catch(()=>setDataReady(true));
+      }
+    }).catch(()=>{ setDataReady(true); }); // even on error, let the UI render
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[simulationId]);
+
   useEffect(()=>{
     if(!simulationId||ended) return;
-    const f=()=>apiCall(`/simulation/${simulationId}/stocks`).then(d=>setLivePf(d)).catch(()=>{});
+    const f=()=>apiCall(`/simulation/${simulationId}/stocks`)
+      .then(d=>{ setLivePf(d); setDataReady(true); })
+      .catch(()=>{});
     f(); const id=setInterval(f,15000); return ()=>clearInterval(id);
   },[simulationId,ended]);
 
@@ -58,7 +101,7 @@ export default function Dashboard({ simulationId, onExit, initialState, onSpecta
     setTicker(Object.entries(qr.market_conditions.stock_price_changes).map(([t,p])=>({ticker:t,pct:p,up:p>=0})));
   },[qr]);
 
-  const processQuarter = async (actions=[], lifeRsp={}, fraudAction=null, scamR=null) => {
+  const processQuarter = async (actions=[], lifeRsp={}, fraudAction=null, scamR=null, quizAns=null) => {
     setProc(true);
     try {
       const d = await apiCall('/simulation/process-quarter',{
@@ -68,11 +111,14 @@ export default function Dashboard({ simulationId, onExit, initialState, onSpecta
           life_event_responses:lifeRsp,
           fraud_action:fraudAction,
           scam_response:scamR||scamResp,
+          quiz_answer: quizAns ?? quizAnswer,
         }),
       });
       const r = d.quarter_result;
       setQr(r); setBs(d.balance_sheet); setHist(d.wealth_history||[]);
-      setQ(r.quarter); setYr(r.year);
+      setQ(d.total_quarter || r.quarter); setYr(r.year);
+      setQuizAnswer(null); // reset after quarter processed
+      setScamResp(null);   // clear scam response after it's been sent
       setLifeEvts(r.life_events||[]);
       if(r.quiz) setQuiz(r.quiz);
       const unresolved=(r.scam_events||[]).find(s=>!s.resolved);
@@ -87,6 +133,14 @@ export default function Dashboard({ simulationId, onExit, initialState, onSpecta
       if(r.market_conditions?.sentiment==='crash') notify('Market crash — holding beats panic-selling','danger');
       else if(pnl>0) notify(`+$${fmt(pnl)} this quarter`,'success');
       else notify(`-$${fmt(Math.abs(pnl))} this quarter`,'warning');
+      // Auto-end if max_quarters reached
+      if(d.simulation_ended){
+        setTimeout(()=>endSim(),800); // small delay so summary shows first
+      }
+      // Fetch and show quarter summary
+      apiCall(`/simulation/${simulationId}/quarter-summary`).then(s=>{
+        if(s.summary){ setQSummary(s.summary); setShowSummary(true); }
+      }).catch(()=>{});
     } catch(e){ notify(e.detail||'Error processing quarter.','danger'); }
     finally{ setProc(false); }
   };
@@ -305,8 +359,9 @@ export default function Dashboard({ simulationId, onExit, initialState, onSpecta
         }}>
           <div style={{width:'100%',maxWidth:560}}>
             <ScamAlert scamEvent={pendScam} onRespond={resp=>{
-              setScamResp(resp); setPendScam(null);
-              processQuarter([{action:'hold',asset_type:'stocks',amount:0}],{},null,resp);
+              // Store response — sent with the NEXT Process Quarter click, not now
+              setScamResp(resp);
+              setPendScam(null);
             }}/>
           </div>
         </div>
@@ -315,9 +370,173 @@ export default function Dashboard({ simulationId, onExit, initialState, onSpecta
       {/* ── ACHIEVEMENTS ── */}
       <AchievementToast achievements={newAchs} rankInfo={rankInfo}/>
 
+      {/* ── QUARTER SUMMARY MODAL ── */}
+      {showSummary&&qSummary&&(
+        <div style={{position:'fixed',inset:0,background:'rgba(2,4,8,0.82)',zIndex:600,
+          display:'flex',alignItems:'center',justifyContent:'center',padding:24,
+          backdropFilter:'blur(10px)',WebkitBackdropFilter:'blur(10px)'}}
+          onClick={()=>setShowSummary(false)}>
+          <div onClick={e=>e.stopPropagation()} style={{
+            width:'100%',maxWidth:560,background:'var(--surface)',
+            border:'1px solid var(--border-bright)',borderRadius:20,
+            overflow:'hidden',boxShadow:'0 24px 80px rgba(0,0,0,0.7)',
+          }}>
+            {/* Header */}
+            <div style={{
+              padding:'20px 24px 16px',
+              background:`linear-gradient(135deg, ${
+                qSummary.pnl>=0?'rgba(16,185,129,0.12)':'rgba(244,63,94,0.12)'
+              }, transparent)`,
+              borderBottom:'1px solid var(--border)',
+            }}>
+              <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:6}}>
+                <div style={{display:'flex',alignItems:'center',gap:10}}>
+                  <span style={{fontSize:'1.4rem'}}>{
+                    qSummary.sentiment==='crash'?'💥':
+                    qSummary.sentiment==='bear'?'🐻':
+                    qSummary.sentiment==='bull'?'🐂':
+                    qSummary.sentiment==='boom'?'🚀':'📊'
+                  }</span>
+                  <div>
+                    <div style={{fontFamily:'var(--font-display)',fontWeight:800,fontSize:'1.1rem',color:'var(--text-primary)'}}>
+                      Q{qSummary.quarter} {qSummary.year} — Quarter Complete
+                    </div>
+                    <div style={{fontFamily:'var(--font-mono)',fontSize:'0.62rem',color:'var(--text-muted)',textTransform:'uppercase',letterSpacing:'0.10em'}}>
+                      {qSummary.sentiment} market
+                      {qSummary.max_quarters>0&&` · ${qSummary.quarters_remaining} quarters left`}
+                      {qSummary.max_quarters===0&&` · Quarter ${qSummary.quarters_played} played`}
+                    </div>
+                  </div>
+                </div>
+                <button onClick={()=>setShowSummary(false)} style={{
+                  background:'transparent',border:'1px solid var(--border)',borderRadius:8,
+                  padding:'4px 12px',cursor:'pointer',color:'var(--text-muted)',
+                  fontFamily:'var(--font-mono)',fontSize:'0.65rem',
+                }}>✕ Close</button>
+              </div>
+            </div>
+
+            {/* P&L Hero */}
+            <div style={{padding:'20px 24px',borderBottom:'1px solid var(--border)'}}>
+              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12,marginBottom:16}}>
+                {/* This quarter P&L */}
+                <div style={{background:'var(--bg-2)',borderRadius:12,padding:'14px 16px',
+                  borderLeft:`4px solid ${qSummary.pnl>=0?'var(--green)':'var(--red)'}`,}}>
+                  <div style={{fontFamily:'var(--font-mono)',fontSize:'0.58rem',color:'var(--text-muted)',textTransform:'uppercase',letterSpacing:'0.10em',marginBottom:6}}>This Quarter</div>
+                  <div style={{fontFamily:'var(--font-mono)',fontSize:'1.4rem',fontWeight:700,
+                    color:qSummary.pnl>=0?'var(--green)':'var(--red)'}}>
+                    {qSummary.pnl>=0?'+':''}{qSummary.pnl>=0?'$':'-$'}{Math.abs(qSummary.pnl).toLocaleString(undefined,{maximumFractionDigits:0})}
+                  </div>
+                  <div style={{fontFamily:'var(--font-mono)',fontSize:'0.68rem',color:qSummary.pnl>=0?'var(--green)':'var(--red)',marginTop:2}}>
+                    {qSummary.pnl_pct>=0?'+':''}{qSummary.pnl_pct?.toFixed(1)}% vs last quarter
+                  </div>
+                </div>
+                {/* Net worth */}
+                <div style={{background:'var(--bg-2)',borderRadius:12,padding:'14px 16px'}}>
+                  <div style={{fontFamily:'var(--font-mono)',fontSize:'0.58rem',color:'var(--text-muted)',textTransform:'uppercase',letterSpacing:'0.10em',marginBottom:6}}>Net Worth</div>
+                  <div style={{fontFamily:'var(--font-mono)',fontSize:'1.4rem',fontWeight:700,color:'var(--text-primary)'}}>
+                    ${qSummary.net_worth?.toLocaleString(undefined,{maximumFractionDigits:0})}
+                  </div>
+                  <div style={{fontFamily:'var(--font-mono)',fontSize:'0.68rem',color:qSummary.total_return_pct>=0?'var(--green)':'var(--red)',marginTop:2}}>
+                    {qSummary.total_return_pct>=0?'+':''}{qSummary.total_return_pct?.toFixed(1)}% total return
+                  </div>
+                </div>
+              </div>
+
+              {/* Breakdown */}
+              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:8}}>
+                {[
+                  {label:'Cash',val:qSummary.cash,col:'var(--accent)'},
+                  {label:'Stocks',val:qSummary.stocks_value,col:'var(--green)'},
+                  {label:'Gold',val:qSummary.gold_value,col:'var(--gold)'},
+                  {label:'Salary Income',val:qSummary.salary_income,col:'var(--green)'},
+                  {label:'Tax Paid',val:-qSummary.tax_paid,col:'var(--red)'},
+                  {label:'Net Debt',val:-qSummary.total_debt,col:qSummary.total_debt>0?'var(--red)':'var(--text-muted)'},
+                ].map(s=>(
+                  <div key={s.label} style={{background:'var(--surface-2)',borderRadius:8,padding:'8px 10px'}}>
+                    <div style={{fontFamily:'var(--font-mono)',fontSize:'0.55rem',color:'var(--text-muted)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:3}}>{s.label}</div>
+                    <div style={{fontFamily:'var(--font-mono)',fontSize:'0.78rem',color:s.col}}>
+                      {s.val>=0?'$':'-$'}{Math.abs(s.val||0).toLocaleString(undefined,{maximumFractionDigits:0})}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Events this quarter */}
+            {((qSummary.life_events||[]).length>0||(qSummary.market_events||[]).length>0)&&(
+              <div style={{padding:'14px 24px',borderBottom:'1px solid var(--border)'}}>
+                <div style={{fontFamily:'var(--font-mono)',fontSize:'0.60rem',color:'var(--text-muted)',textTransform:'uppercase',letterSpacing:'0.10em',marginBottom:10}}>Events This Quarter</div>
+                <div style={{display:'flex',flexDirection:'column',gap:6}}>
+                  {(qSummary.life_events||[]).slice(0,3).map((ev,i)=>(
+                    <div key={i} style={{display:'flex',gap:8,alignItems:'flex-start',padding:'6px 10px',background:'var(--bg-2)',borderRadius:8,borderLeft:'3px solid var(--accent)'}}>
+                      <span style={{fontSize:'0.9rem',flexShrink:0}}>{ev.title?.split(' ')[0]||'⚡'}</span>
+                      <div>
+                        <div style={{fontFamily:'var(--font-mono)',fontSize:'0.66rem',color:'var(--text-primary)'}}>{ev.title}</div>
+                        {ev.financial_impact&&<div style={{fontFamily:'var(--font-mono)',fontSize:'0.60rem',color:ev.financial_impact>=0?'var(--green)':'var(--red)',marginTop:2}}>
+                          Impact: {ev.financial_impact>=0?'+':''}{ev.financial_impact?.toLocaleString()}
+                        </div>}
+                      </div>
+                    </div>
+                  ))}
+                  {(qSummary.market_events||[]).slice(0,2).map((ev,i)=>(
+                    <div key={`m${i}`} style={{display:'flex',gap:8,alignItems:'flex-start',padding:'6px 10px',background:'var(--bg-2)',borderRadius:8,borderLeft:'3px solid var(--gold)'}}>
+                      <span style={{fontSize:'0.9rem',flexShrink:0}}>📰</span>
+                      <div style={{fontFamily:'var(--font-mono)',fontSize:'0.64rem',color:'var(--text-secondary)'}}>{ev.headline||ev.title||JSON.stringify(ev).slice(0,60)}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Mini sparkline + continue */}
+            <div style={{padding:'14px 24px 20px'}}>
+              {qSummary.timeline?.length>1&&(
+                <div style={{marginBottom:14}}>
+                  <div style={{fontFamily:'var(--font-mono)',fontSize:'0.58rem',color:'var(--text-muted)',textTransform:'uppercase',letterSpacing:'0.10em',marginBottom:6}}>Wealth Trend</div>
+                  <svg width="100%" height="42" viewBox={`0 0 ${qSummary.timeline.length*40} 42`} preserveAspectRatio="none">
+                    {(()=>{
+                      const vals=qSummary.timeline.map(t=>t.nw);
+                      const mn=Math.min(...vals),mx=Math.max(...vals),rng=mx-mn||1;
+                      const pts=vals.map((v,i)=>`${i*40+20},${38-((v-mn)/rng)*34}`).join(' ');
+                      const col=vals[vals.length-1]>=vals[0]?'#10b981':'#f43f5e';
+                      return<><polyline points={pts} fill="none" stroke={col} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round"/>
+                      {vals.map((v,i)=><circle key={i} cx={i*40+20} cy={38-((v-mn)/rng)*34} r="3" fill={col} opacity={i===vals.length-1?1:0.4}/>)}</>;
+                    })()}
+                  </svg>
+                </div>
+              )}
+              <button onClick={()=>setShowSummary(false)} style={{
+                width:'100%',background:'var(--accent)',color:'#fff',border:'none',
+                borderRadius:10,padding:'11px',cursor:'pointer',
+                fontFamily:'var(--font-mono)',fontSize:'0.75rem',fontWeight:600,
+                letterSpacing:'0.08em',boxShadow:'0 2px 14px rgba(59,158,255,0.35)',
+                transition:'all 160ms',
+              }}
+              onMouseEnter={e=>{e.currentTarget.style.transform='translateY(-1px)';e.currentTarget.style.boxShadow='0 4px 20px rgba(59,158,255,0.50)';}}
+              onMouseLeave={e=>{e.currentTarget.style.transform='';e.currentTarget.style.boxShadow='0 2px 14px rgba(59,158,255,0.35)';}}
+              >Continue →</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── MAIN CONTENT ── */}
       <div style={{flex:1,padding:'20px 24px',maxWidth:1380,margin:'0 auto',width:'100%'}}>
-        {!ended&&(
+
+        {/* Loading skeleton — shown until resume + stocks both resolve */}
+        {!dataReady&&!ended&&(
+          <div style={{display:'flex',flexDirection:'column',gap:16,animation:'pulse 1.5s ease-in-out infinite'}}>
+            <div style={{display:'grid',gridTemplateColumns:'1fr 300px',gap:20}}>
+              <div style={{height:320,background:'var(--surface)',borderRadius:16,border:'1px solid var(--border)'}}/>
+              <div style={{height:320,background:'var(--surface)',borderRadius:16,border:'1px solid var(--border)'}}/>
+            </div>
+            <div style={{height:200,background:'var(--surface)',borderRadius:16,border:'1px solid var(--border)'}}/>
+            <style>{`@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}`}</style>
+          </div>
+        )}
+
+        {!ended&&dataReady&&(
           <div className="fade-in">
             {tab==='Portfolio'&&(
               <div style={{display:'grid',gridTemplateColumns:'1fr 300px',gap:20,alignItems:'start'}}>
@@ -367,14 +586,14 @@ export default function Dashboard({ simulationId, onExit, initialState, onSpecta
 
             {tab==='Trade'&&(
               <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:20,alignItems:'start'}}>
-                <AdvancedTrading simulationId={simulationId} portfolio={pf} liveStocks={livePf} onAction={a=>processQuarter([a],{},null,scamResp)}/>
-                <EducationPanel newsFeed={qr?.news_feed} mentorAdvice={qr?.mentor_advice} quizData={quiz} portfolioMetrics={qr?.portfolio_metrics} quarterResult={qr}/>
+                <AdvancedTrading simulationId={simulationId} portfolio={pf} liveStocks={livePf} onAction={addToQueue} pendingActions={pendingActions}/>
+                <EducationPanel newsFeed={qr?.news_feed} mentorAdvice={qr?.mentor_advice} quizData={quiz} portfolioMetrics={qr?.portfolio_metrics} quarterResult={qr} onQuizAnswer={setQuizAnswer} quizAnswer={quizAnswer}/>
               </div>
             )}
 
             {tab==='Decisions'&&(
               <div style={{display:'grid',gridTemplateColumns:'1fr 350px',gap:20,alignItems:'start'}}>
-                <DecisionPanel simulationId={simulationId} quarterResult={qr} pendingLifeEvents={lifeEvts} onProcessQuarter={processQuarter} processing={processing} initialState={initialState}/>
+                <DecisionPanel simulationId={simulationId} quarterResult={qr} pendingLifeEvents={lifeEvts} onProcessQuarter={processQuarter} processing={processing} initialState={initialState} pendingActions={pendingActions} onClearQueue={clearQueue} onRemoveFromQueue={removeFromQueue} liveStocks={livePf} pendingScamResp={scamResp}/>
                 <div style={{display:'flex',flexDirection:'column',gap:16}}>
                   {qr?.news_feed?.length>0&&(
                     <div className="card">
@@ -405,17 +624,23 @@ export default function Dashboard({ simulationId, onExit, initialState, onSpecta
               </div>
             )}
 
-            {tab==='Education'&&<EducationPanel newsFeed={qr?.news_feed} mentorAdvice={qr?.mentor_advice} quizData={quiz} portfolioMetrics={qr?.portfolio_metrics} quarterResult={qr}/>}
+            {tab==='Education'&&<EducationPanel newsFeed={qr?.news_feed} mentorAdvice={qr?.mentor_advice} quizData={quiz} portfolioMetrics={qr?.portfolio_metrics} quarterResult={qr} onQuizAnswer={setQuizAnswer} quizAnswer={quizAnswer}/>}
             {tab==='Chart'&&<WealthChart wealthHistory={hist} quarterResult={qr}/>}
             {tab==='Leaderboard'&&<Leaderboard/>}
           </div>
         )}
 
-        {ended&&(
+        {ended&&!dataReady&&(
+          <div style={{display:'flex',flexDirection:'column',gap:16,animation:'pulse 1.5s ease-in-out infinite'}}>
+            <div style={{height:400,background:'var(--surface)',borderRadius:16,border:'1px solid var(--border)'}}/>
+            <style>{`@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}`}</style>
+          </div>
+        )}
+        {ended&&dataReady&&(
           <div className="fade-in">
             {tab==='Report'&&finalRep&&<PersonalityReport report={finalRep} onNewSim={onExit}/>}
             {tab==='Chart'&&<WealthChart wealthHistory={hist} quarterResult={qr} finalReport={finalRep}/>}
-            {tab==='Education'&&<EducationPanel newsFeed={qr?.news_feed} mentorAdvice={qr?.mentor_advice} quizData={quiz} portfolioMetrics={qr?.portfolio_metrics} quarterResult={qr}/>}
+            {tab==='Education'&&<EducationPanel newsFeed={qr?.news_feed} mentorAdvice={qr?.mentor_advice} quizData={quiz} portfolioMetrics={qr?.portfolio_metrics} quarterResult={qr} onQuizAnswer={setQuizAnswer} quizAnswer={quizAnswer}/>}
             {tab==='Leaderboard'&&<Leaderboard highlightUser={user?.name}/>}
           </div>
         )}

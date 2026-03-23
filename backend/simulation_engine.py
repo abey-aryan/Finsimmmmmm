@@ -12,19 +12,31 @@ import uuid
 
 
 class LifeMode(str, Enum):
-    CORPORATE_EMPLOYEE = "corporate_employee"
-    STARTUP_FOUNDER = "startup_founder"
-    AGGRESSIVE_TRADER = "aggressive_trader"
+    CORPORATE_EMPLOYEE    = "corporate_employee"
+    STARTUP_FOUNDER       = "startup_founder"
+    AGGRESSIVE_TRADER     = "aggressive_trader"
     CONSERVATIVE_INVESTOR = "conservative_investor"
-    DEBT_HEAVY = "debt_heavy"
+    DEBT_HEAVY            = "debt_heavy"
+    GIG_WORKER            = "gig_worker"
+    RETIREE               = "retiree"
+    RECENT_GRADUATE       = "recent_graduate"
+    SMALL_BUSINESS_OWNER  = "small_business_owner"
+    INHERITOR             = "inheritor"
+    SINGLE_PARENT         = "single_parent"
+    IMMIGRANT_WORKER      = "immigrant_worker"
+    CRYPTO_NATIVE         = "crypto_native"
 
 
 class CrisisPack(str, Enum):
-    FINANCIAL_CRISIS = "financial_crisis"
-    HYPERINFLATION = "hyperinflation"
-    TECH_BOOM = "tech_boom"
-    WAR_ECONOMY = "war_economy"
-    NORMAL = "normal"
+    FINANCIAL_CRISIS    = "financial_crisis"
+    HYPERINFLATION      = "hyperinflation"
+    TECH_BOOM           = "tech_boom"
+    WAR_ECONOMY         = "war_economy"
+    NORMAL              = "normal"
+    PANDEMIC            = "pandemic"
+    STAGFLATION         = "stagflation"
+    CRYPTO_WINTER       = "crypto_winter"
+    GREEN_TRANSITION    = "green_transition"
 
 
 STOCK_UNIVERSE = {
@@ -40,41 +52,141 @@ STOCK_UNIVERSE = {
     "SPY":   {"name": "S&P 500 ETF",         "sector": "Index",      "base_price": 480.0,  "volatility": 0.014},
 }
 
+# ── Life Mode Base Templates ─────────────────────────────────────────────────
+# Each field is (base, ±variance). _init_portfolio() applies randomness per run.
 LIFE_MODE_CONFIG = {
     LifeMode.CORPORATE_EMPLOYEE: {
-        "salary": 85000, "cash": 25000,
+        "salary": 85000, "salary_variance": 15000,
+        "cash": 25000,   "cash_variance": 12000,
         "initial_stocks": {"MSFT": 20, "JNJ": 15, "SPY": 5},
-        "initial_gold_oz": 25, "debt": 30000,
+        "initial_gold_oz": 25, "gold_variance": 15,
+        "debt": 30000, "debt_variance": 20000,
         "description": "Stable income, moderate savings, some student debt",
         "risk_tolerance": 0.5, "tax_bracket": 0.24,
+        "icon": "💼",
     },
     LifeMode.STARTUP_FOUNDER: {
-        "salary": 40000, "cash": 10000,
+        "salary": 40000, "salary_variance": 20000,
+        "cash": 10000,   "cash_variance": 8000,
         "initial_stocks": {"AAPL": 30, "TSLA": 25, "GOOGL": 20},
-        "initial_gold_oz": 10, "debt": 80000,
+        "initial_gold_oz": 10, "gold_variance": 10,
+        "debt": 80000, "debt_variance": 40000,
         "description": "Low salary, high equity, heavy startup debt",
         "risk_tolerance": 0.85, "tax_bracket": 0.22,
+        "icon": "🚀",
     },
     LifeMode.AGGRESSIVE_TRADER: {
-        "salary": 60000, "cash": 5000,
+        "salary": 60000, "salary_variance": 20000,
+        "cash": 5000,    "cash_variance": 4000,
         "initial_stocks": {"TSLA": 60, "AMZN": 40, "GOOGL": 30},
-        "initial_gold_oz": 5, "debt": 40000,
+        "initial_gold_oz": 5, "gold_variance": 5,
+        "debt": 40000, "debt_variance": 25000,
         "description": "Most capital in volatile stocks, high leverage appetite",
         "risk_tolerance": 0.95, "tax_bracket": 0.28,
+        "icon": "📈",
     },
     LifeMode.CONSERVATIVE_INVESTOR: {
-        "salary": 70000, "cash": 50000,
+        "salary": 70000, "salary_variance": 10000,
+        "cash": 50000,   "cash_variance": 20000,
         "initial_stocks": {"SPY": 20, "JNJ": 30, "JPM": 15},
-        "initial_gold_oz": 150, "debt": 10000,
+        "initial_gold_oz": 150, "gold_variance": 50,
+        "debt": 10000, "debt_variance": 8000,
         "description": "Heavy cash and gold, minimal debt, low risk",
         "risk_tolerance": 0.2, "tax_bracket": 0.22,
+        "icon": "🛡️",
     },
     LifeMode.DEBT_HEAVY: {
-        "salary": 55000, "cash": 3000,
+        "salary": 55000, "salary_variance": 10000,
+        "cash": 3000,    "cash_variance": 2000,
         "initial_stocks": {"XOM": 10, "JPM": 5},
-        "initial_gold_oz": 5, "debt": 150000,
+        "initial_gold_oz": 5, "gold_variance": 5,
+        "debt": 150000, "debt_variance": 50000,
         "description": "Barely solvent — massive debt, minimal assets",
         "risk_tolerance": 0.6, "tax_bracket": 0.18,
+        "icon": "⛓️",
+    },
+    LifeMode.GIG_WORKER: {
+        "salary": 32000, "salary_variance": 16000,  # Highly variable income
+        "cash": 4000,    "cash_variance": 3000,
+        "initial_stocks": {"AMZN": 5},
+        "initial_gold_oz": 2, "gold_variance": 2,
+        "debt": 18000, "debt_variance": 12000,
+        "description": "Freelance/gig income — unpredictable, no benefits, high hustle",
+        "risk_tolerance": 0.55, "tax_bracket": 0.15,
+        "icon": "🛵",
+    },
+    LifeMode.RETIREE: {
+        "salary": 28000, "salary_variance": 5000,  # Pension + social security
+        "cash": 80000,   "cash_variance": 40000,
+        "initial_stocks": {"SPY": 50, "JNJ": 40, "JPM": 30},
+        "initial_gold_oz": 80, "gold_variance": 40,
+        "debt": 5000, "debt_variance": 5000,
+        "description": "Living off savings — wealth preservation is everything",
+        "risk_tolerance": 0.15, "tax_bracket": 0.12,
+        "icon": "🏖️",
+    },
+    LifeMode.RECENT_GRADUATE: {
+        "salary": 52000, "salary_variance": 18000,
+        "cash": 2000,    "cash_variance": 2000,
+        "initial_stocks": {},
+        "initial_gold_oz": 0, "gold_variance": 0,
+        "debt": 65000, "debt_variance": 35000,  # Student loans
+        "description": "Fresh out of college — sky-high debt, low savings, first job",
+        "risk_tolerance": 0.6, "tax_bracket": 0.22,
+        "icon": "🎓",
+    },
+    LifeMode.SMALL_BUSINESS_OWNER: {
+        "salary": 75000, "salary_variance": 35000,  # Volatile business income
+        "cash": 20000,   "cash_variance": 15000,
+        "initial_stocks": {"JPM": 10, "XOM": 8},
+        "initial_gold_oz": 30, "gold_variance": 20,
+        "debt": 90000, "debt_variance": 60000,  # Business loan
+        "description": "Business owner — income volatile, asset-rich but leveraged",
+        "risk_tolerance": 0.7, "tax_bracket": 0.25,
+        "icon": "🏪",
+    },
+    LifeMode.INHERITOR: {
+        "salary": 45000, "salary_variance": 20000,
+        "cash": 120000,  "cash_variance": 80000,
+        "initial_stocks": {"MSFT": 60, "AAPL": 40, "SPY": 30},
+        "initial_gold_oz": 200, "gold_variance": 100,
+        "debt": 0, "debt_variance": 0,
+        "description": "Inherited wealth — low financial literacy, high stakes to protect",
+        "risk_tolerance": 0.4, "tax_bracket": 0.32,
+        "icon": "🏛️",
+    },
+    LifeMode.SINGLE_PARENT: {
+        "salary": 58000, "salary_variance": 12000,
+        "cash": 6000,    "cash_variance": 4000,
+        "initial_stocks": {"SPY": 5},
+        "initial_gold_oz": 5, "gold_variance": 5,
+        "debt": 35000, "debt_variance": 20000,
+        "description": "Single parent — tight budget, kids come first, no safety net",
+        "risk_tolerance": 0.35, "tax_bracket": 0.20,
+        "icon": "👩‍👧",
+        "ongoing_expense_per_quarter": 4500,  # Childcare, school, etc.
+    },
+    LifeMode.IMMIGRANT_WORKER: {
+        "salary": 48000, "salary_variance": 14000,
+        "cash": 8000,    "cash_variance": 5000,
+        "initial_stocks": {},
+        "initial_gold_oz": 10, "gold_variance": 8,  # Cultural preference for gold
+        "debt": 12000, "debt_variance": 8000,
+        "description": "Immigrant professional — remittances drain cash, hustle mentality",
+        "risk_tolerance": 0.50, "tax_bracket": 0.20,
+        "icon": "🌍",
+        "remittance_per_quarter": 2500,  # Regular family remittances
+    },
+    LifeMode.CRYPTO_NATIVE: {
+        "salary": 65000, "salary_variance": 25000,
+        "cash": 3000,    "cash_variance": 2000,
+        "initial_stocks": {"TSLA": 15, "AMZN": 10},
+        "initial_gold_oz": 0, "gold_variance": 0,
+        "debt": 25000, "debt_variance": 15000,
+        "initial_crypto": {"BTC": 0.5, "ETH": 3.0},  # Starts with crypto
+        "description": "Crypto-first investor — volatile net worth, high conviction bets",
+        "risk_tolerance": 0.90, "tax_bracket": 0.24,
+        "icon": "₿",
     },
 }
 
@@ -108,6 +220,31 @@ CRISIS_PACK_CONFIG = {
         "inflation_range": (0.02, 0.04),
         "description": "Normal economic cycle with moderate growth",
         "sector_bias": {},
+    },
+    CrisisPack.PANDEMIC: {
+        "volatility_multiplier": 3.0, "market_trend": -0.15,
+        "inflation_range": (0.03, 0.08),
+        "description": "Global pandemic — lockdowns, supply chain collapse, then stimulus boom",
+        "sector_bias": {"Healthcare": 0.12, "Tech": 0.08, "Retail": -0.18, "Energy": -0.22, "Finance": -0.08},
+    },
+    CrisisPack.STAGFLATION: {
+        "volatility_multiplier": 1.6, "market_trend": -0.04,
+        "inflation_range": (0.08, 0.18),
+        "description": "High inflation + stagnant growth — worst combo for investors",
+        "sector_bias": {"Commodity": 0.10, "Energy": 0.12, "Tech": -0.08, "Finance": -0.05, "Retail": -0.06},
+    },
+    CrisisPack.CRYPTO_WINTER: {
+        "volatility_multiplier": 2.2, "market_trend": 0.03,
+        "inflation_range": (0.02, 0.05),
+        "description": "Crypto market collapses 80%+ — contagion hits tech and risk assets",
+        "sector_bias": {"Tech": -0.10, "EV/Tech": -0.12, "Finance": -0.06, "Commodity": 0.04},
+        "crypto_multiplier": -0.70,
+    },
+    CrisisPack.GREEN_TRANSITION: {
+        "volatility_multiplier": 1.3, "market_trend": 0.10,
+        "inflation_range": (0.03, 0.06),
+        "description": "Green energy transition — clean tech surges, oil majors collapse",
+        "sector_bias": {"Energy": -0.15, "EV/Tech": 0.18, "Tech": 0.06, "Commodity": -0.04},
     },
 }
 
@@ -281,12 +418,14 @@ class QuarterResult:
 
 
 class SimulationEngine:
-    def __init__(self, life_mode: str, crisis_pack: str = "normal"):
+    def __init__(self, life_mode: str, crisis_pack: str = "normal", max_quarters: int = 0):
         self.life_mode = LifeMode(life_mode)
         self.crisis_pack = CrisisPack(crisis_pack)
         self.config = LIFE_MODE_CONFIG[self.life_mode]
-        self.crisis_config = CRISIS_PACK_CONFIG[self.crisis_pack]
-        self.quarter = 1
+        self.crisis_config = CRISIS_PACK_CONFIG.get(self.crisis_pack, CRISIS_PACK_CONFIG[CrisisPack.NORMAL])
+        self.max_quarters = max_quarters  # 0 = unlimited
+        self.total_quarter = 1   # total quarters played (1-based, never resets)
+        self.quarter = 1         # calendar quarter within year (1-4, resets)
         self.year = random.randint(2018, 2024)
         self.current_prices = {t: info["base_price"] for t, info in STOCK_UNIVERSE.items()}
         self.current_gold_price = GOLD_PRICE_PER_OZ
@@ -301,17 +440,32 @@ class SimulationEngine:
 
     def _init_portfolio(self):
         cfg = self.config
+        # Apply variance to starting values — every run feels different
+        def vary(base, variance):
+            return max(0, base + random.randint(-variance, variance))
+
+        cash    = vary(cfg["cash"],   cfg.get("cash_variance", 0))
+        salary  = vary(cfg["salary"], cfg.get("salary_variance", 0))
+        debt    = vary(cfg["debt"],   cfg.get("debt_variance", 0))
+        gold_oz = vary(cfg.get("initial_gold_oz", 0), cfg.get("gold_variance", 0))
+
         p = Portfolio(
-            cash=cfg["cash"], gold_oz=cfg.get("initial_gold_oz", 0),
-            debt=cfg["debt"], salary=cfg["salary"],
+            cash=cash, gold_oz=gold_oz,
+            debt=debt, salary=salary,
             gold_price_per_oz=self.current_gold_price,
             stock_prices=dict(self.current_prices),
         )
+        # Vary share counts ±20%
         for ticker, shares in cfg.get("initial_stocks", {}).items():
+            varied_shares = max(1, int(shares * random.uniform(0.8, 1.2)))
             p.stock_holdings[ticker] = StockHolding(
-                ticker=ticker, shares=shares,
+                ticker=ticker, shares=varied_shares,
                 avg_cost_per_share=STOCK_UNIVERSE[ticker]["base_price"]
             )
+        # Crypto native gets starting crypto
+        for coin, amount in cfg.get("initial_crypto", {}).items():
+            varied = round(amount * random.uniform(0.7, 1.3), 4)
+            p.crypto_holdings[coin] = varied
         return p
 
     def get_initial_state(self):
@@ -454,7 +608,7 @@ class SimulationEngine:
                     result["message"] = "No shares to sell"; return result
                 proceeds = num_shares * price
                 total_gain = num_shares * (price - holding.avg_cost_per_share)
-                tax_rate = 0.35 if self.quarter <= 4 else 0.15
+                tax_rate = 0.35 if self.total_quarter <= 4 else 0.15
                 tax = max(0, total_gain) * tax_rate * self.config["tax_bracket"]
                 self.portfolio.cash += proceeds - tax
                 remaining = holding.shares - num_shares
@@ -547,7 +701,7 @@ class SimulationEngine:
                     "face_value": amount,
                     "annual_yield": BOND_UNIVERSE[bond_id]["annual_yield"],
                     "tax_exempt": BOND_UNIVERSE[bond_id].get("tax_exempt", False),
-                    "quarter_purchased": self.quarter,
+                    "quarter_purchased": self.total_quarter,
                 })
                 result.update({"success": True, "message": f"Bought ${amount:,.0f} {BOND_UNIVERSE[bond_id]['name']}"})
             else:
@@ -572,7 +726,7 @@ class SimulationEngine:
                     "current_value": price,
                     "mortgage_balance": mortgage,
                     "monthly_rent": monthly_rent,
-                    "quarter_purchased": self.quarter,
+                    "quarter_purchased": self.total_quarter,
                     "equity": down,
                 })
                 result.update({"success": True, "message": f"Bought {info['name']} for ${price:,.0f} (down ${down:,.0f})"})
@@ -624,10 +778,25 @@ class SimulationEngine:
 
         event_gen = EventGenerator(self.crisis_pack.value)
         market_events = event_gen.generate_market_events(market)
-        life_events = event_gen.generate_life_events(self.portfolio.to_dict(), self.quarter)
+        life_events = event_gen.generate_life_events(self.portfolio.to_dict(), self.total_quarter)
 
-        # Salary
+        # ── Adaptive event based on behaviour ──
+        from extended_engine import get_adaptive_event
+        adaptive_ev = get_adaptive_event(self.behavioral_metrics, self.portfolio.to_dict(), self.total_quarter)
+        if adaptive_ev:
+            life_events.append(adaptive_ev)
+
+        # ── Life-mode specific recurring costs ──
+        cfg = self.config
+        if cfg.get("ongoing_expense_per_quarter"):  # single parent childcare etc.
+            self.portfolio.cash -= cfg["ongoing_expense_per_quarter"]
+        if cfg.get("remittance_per_quarter"):        # immigrant worker remittances
+            self.portfolio.cash -= cfg["remittance_per_quarter"]
+
+        # Salary — gig worker gets high variance each quarter
         quarterly_salary = self.portfolio.salary / 4
+        if self.life_mode.value == "gig_worker":
+            quarterly_salary *= random.uniform(0.4, 1.8)  # Feast or famine
         salary_modifier = sum(ev.get("salary_effect", 0) for ev in life_events) + 1.0
         quarterly_salary *= salary_modifier
         self.portfolio.cash += quarterly_salary
@@ -635,10 +804,19 @@ class SimulationEngine:
         # Life events
         for ev in life_events:
             cost = ev.get("financial_impact", 0)
-            if life_event_response and life_event_response.get(ev.get("id")) == "take_loan":
+            choice_id = life_event_response.get(ev.get("id")) if life_event_response else None
+            # Apply choice-specific impact overrides
+            chosen = next((c for c in ev.get("choices", []) if c["id"] == choice_id), None)
+            if chosen and "impact" in chosen:
+                cost = chosen["impact"]
+            elif chosen and "extra_income" in chosen:
+                self.portfolio.salary += chosen["extra_income"] * 4  # annualise
+            if choice_id == "take_loan":
                 self.portfolio.loans += abs(cost)
             else:
                 self.portfolio.cash += cost
+                if cost > 0 and not ev.get("is_adaptive"):  # windfall — log it
+                    pass
 
         # Debt interest
         total_debt = self.portfolio.loans + self.portfolio.debt
@@ -666,7 +844,7 @@ class SimulationEngine:
         fraud_events = []
         if fraud_action:
             fd = FraudDetectionSystem()
-            fr = fd.process_fraud_action(fraud_action, self.portfolio, self.quarter)
+            fr = fd.process_fraud_action(fraud_action, self.portfolio, self.total_quarter)
             fraud_events = [fr]
             if fr.get("detected"):
                 self.portfolio.cash -= fr.get("penalty", 0)
@@ -760,7 +938,7 @@ class SimulationEngine:
         if not hasattr(self, "_scams_seen"):
             self._scams_seen = []
             self._scam_stats = {"avoided": 0, "fell_for": 0, "total_lost": 0.0}
-        scam = maybe_scam_event(self.quarter, self._scams_seen)
+        scam = maybe_scam_event(self.total_quarter, self._scams_seen)
         if scam:
             self._scams_seen.append(scam["id"])
             if scam_response and scam_response.get("scam_id") == scam["id"]:
@@ -789,19 +967,19 @@ class SimulationEngine:
             self._quizzes_answered = []
         new_achievements = check_achievements(
             self.behavioral_metrics, self.portfolio.to_dict(), self.history,
-            self._achievements_earned, self.quarter, getattr(self, "_scam_stats", None)
+            self._achievements_earned, self.total_quarter, getattr(self, "_scam_stats", None)
         )
         for ach in new_achievements:
             self._total_xp += ach.get("xp", 0)
 
-        news_feed = generate_news_feed(market.sentiment, self.quarter)
-        mentor_advice = get_mentor_advice(self.portfolio.to_dict(), market.sentiment, self.history, self.quarter)
+        news_feed = generate_news_feed(market.sentiment, self.total_quarter)
+        mentor_advice = get_mentor_advice(self.portfolio.to_dict(), market.sentiment, self.history, self.total_quarter)
         portfolio_metrics = calculate_portfolio_metrics(self.history + [{"net_worth": self.portfolio.net_worth, "quarterly_pnl": quarterly_pnl}], self.portfolio.to_dict())
-        quiz = get_quiz_question(self.quarter, self._quizzes_answered)
+        quiz = get_quiz_question(self.total_quarter, self._quizzes_answered)
         rank_info = get_rank(self._total_xp)
 
         result = QuarterResult(
-            quarter=self.quarter, year=self.year, portfolio=self.portfolio,
+            quarter=self.total_quarter, year=self.year, portfolio=self.portfolio,
             market_conditions=market, market_events=market_events, life_events=life_events,
             tax_paid=tax_result["total_tax"], salary_received=quarterly_salary,
             quarterly_pnl=quarterly_pnl, previous_net_worth=previous_nw,
@@ -821,6 +999,7 @@ class SimulationEngine:
         primary = next((a for a in user_actions if a.get("action") not in ("hold", None)), None)
         result_dict["user_primary_action"] = primary.get("action", "hold") if primary else "hold"
         self.history.append(result_dict)
+        self.total_quarter += 1
         self.quarter += 1
         if self.quarter > 4:
             self.quarter = 1

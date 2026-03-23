@@ -5,7 +5,7 @@ const CRYPTO = {BTC:{name:'Bitcoin',icon:'₿'},ETH:{name:'Ethereum',icon:'Ξ'},
 const BONDS  = {TBILL_3M:{name:'3M T-Bill',yield:'5.2%',risk:'None'},TBOND_10Y:{name:'10Y Treasury',yield:'4.3%',risk:'Low'},CORP_IG:{name:'Corp Bond (IG)',yield:'5.8%',risk:'Medium'},JUNK_HY:{name:'High-Yield',yield:'8.9%',risk:'High'},MUNI:{name:'Muni Bond (Tax-Free)',yield:'3.6%',risk:'Low'}};
 const RE     = {condo:{name:'Urban Condo',price:'$320K',down:'$64K'},house:{name:'Suburban House',price:'$480K',down:'$96K'},commercial:{name:'Commercial Unit',price:'$750K',down:'$188K'},reit:{name:'REIT Fund',price:'$50K',down:'Full'}};
 
-export default function AdvancedTrading({ simulationId, portfolio, liveStocks, onAction }) {
+export default function AdvancedTrading({ simulationId, portfolio, liveStocks, onAction, pendingActions = [] }) {
   const [tab, setTab] = useState('crypto');
   const [selectedAsset, setSelectedAsset] = useState('BTC');
   const [inputVal, setInputVal] = useState('');
@@ -25,7 +25,10 @@ export default function AdvancedTrading({ simulationId, portfolio, liveStocks, o
   const cash   = liveStocks?.cash          ?? portfolio?.cash          ?? 0;
   const prices = liveStocks?.crypto_prices ?? portfolio?.crypto_prices ?? {};
 
-  const executeAction = (action) => { onAction(action); setInputVal(''); };
+  const executeAction = (action) => {
+    onAction(action);   // adds to shared queue in Dashboard
+    setInputVal('');
+  };
 
   const tabs = [
     {id:'crypto',label:'₿ Crypto'},
@@ -35,9 +38,21 @@ export default function AdvancedTrading({ simulationId, portfolio, liveStocks, o
     {id:'automation',label:'⚙️ Auto'},
   ];
 
+  // Filter only advanced-trading actions from the shared queue
+  const myQueued = pendingActions.filter(a =>
+    ['buy_crypto','sell_crypto','buy_bond','buy_real_estate','set_stop_loss','set_dca','toggle_drip'].includes(a.action)
+  );
+
   return (
     <div className="card fade-in">
-      <div className="card-title" style={{color:'var(--purple)'}}>// Advanced Trading Desk</div>
+      <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:4}}>
+        <div className="card-title" style={{color:'var(--purple)',margin:0}}>// Advanced Trading Desk</div>
+        {myQueued.length > 0 && (
+          <span style={{fontFamily:'var(--font-mono)',fontSize:'0.60rem',color:'var(--purple)',background:'var(--purple-dim)',padding:'2px 10px',borderRadius:20,border:'1px solid rgba(167,139,250,0.25)'}}>
+            {myQueued.length} queued — executes on Process Quarter
+          </span>
+        )}
+      </div>
 
       <div className="asset-tabs">
         {tabs.map(t => <button key={t.id} className={`asset-tab ${tab===t.id?'active':''}`} onClick={()=>{setTab(t.id);setInputVal('');}}>{t.label}</button>)}
@@ -93,7 +108,7 @@ export default function AdvancedTrading({ simulationId, portfolio, liveStocks, o
             const coins = parseFloat(inputVal);
             if(!coins||coins<=0)return;
             executeAction({action:side==='buy'?'buy_crypto':'sell_crypto',asset_type:'crypto',ticker:selectedAsset,shares:coins,amount:coins*(prices[selectedAsset]||0)});
-          }}>{side==='buy'?'Buy':'Sell'} {selectedAsset}</button>
+          }}>+ Queue {side==='buy'?'Buy':'Sell'} {selectedAsset}</button>
         </div>
       )}
 

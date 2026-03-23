@@ -11,7 +11,7 @@ export default function SpectatorMode({ onExit }) {
   const { user } = useAuth();
   const [sims, setSims]       = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter]   = useState('all'); // 'all' | 'others' | 'mine'
+  const [filter, setFilter]   = useState('all');
 
   const load = () =>
     apiCall('/simulation/public')
@@ -24,10 +24,6 @@ export default function SpectatorMode({ onExit }) {
     return () => clearInterval(id);
   }, []);
 
-  // Filtering:
-  // 'mine'   = only current user's sims
-  // 'others' = everyone else's
-  // 'all'    = everyone
   const visible = sims.filter(s => {
     if (filter === 'mine')   return s.username === user?.name;
     if (filter === 'others') return s.username !== user?.name;
@@ -36,7 +32,6 @@ export default function SpectatorMode({ onExit }) {
 
   return (
     <div style={{minHeight:'100vh',background:'var(--bg-0)'}}>
-      {/* Banner */}
       <div style={{
         background:'rgba(192,132,252,0.07)', backdropFilter:'blur(20px)',
         borderBottom:'1px solid rgba(192,132,252,0.12)',
@@ -55,7 +50,6 @@ export default function SpectatorMode({ onExit }) {
       </div>
 
       <div style={{maxWidth:1100,margin:'0 auto',padding:'32px 24px'}}>
-        {/* Header + filter */}
         <div style={{display:'flex',alignItems:'flex-end',justifyContent:'space-between',marginBottom:28,flexWrap:'wrap',gap:16}}>
           <div>
             <div style={{fontFamily:"'Cabinet Grotesk',sans-serif",fontSize:'1.9rem',fontWeight:900,color:'#eef2ff',marginBottom:4}}>
@@ -65,7 +59,6 @@ export default function SpectatorMode({ onExit }) {
               Watch real investor decisions play out in real time.
             </div>
           </div>
-          {/* Filter pills */}
           <div style={{display:'flex',gap:6,background:'rgba(255,255,255,0.04)',padding:4,borderRadius:10,border:'1px solid rgba(255,255,255,0.07)'}}>
             {[['all','All'],['mine','Mine'],['others','Others']].map(([v,l])=>(
               <button key={v} onClick={()=>setFilter(v)} style={{
@@ -91,7 +84,6 @@ export default function SpectatorMode({ onExit }) {
             const returnPos = sim.total_return >= 0;
             return (
               <div key={sim.id} className="card glass-shimmer" style={{cursor:'default',position:'relative'}}>
-                {/* Mine badge */}
                 {isMe && (
                   <div style={{
                     position:'absolute', top:14, right:14,
@@ -100,7 +92,6 @@ export default function SpectatorMode({ onExit }) {
                     fontFamily:"'Geist Mono',monospace", fontSize:'0.58rem', color:'#7dc9ff',
                   }}>YOU</div>
                 )}
-
                 <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:14}}>
                   <div>
                     <div style={{fontFamily:"'Cabinet Grotesk',sans-serif",fontWeight:700,fontSize:'0.95rem',color:'#eef2ff',marginBottom:3}}>
@@ -125,7 +116,6 @@ export default function SpectatorMode({ onExit }) {
                     )}
                   </div>
                 </div>
-
                 <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
                   <div style={{background:'rgba(255,255,255,0.04)',border:'1px solid rgba(255,255,255,0.07)',borderRadius:10,padding:'12px 14px'}}>
                     <div style={{fontFamily:"'Geist Mono',monospace",fontSize:'0.58rem',color:'rgba(255,255,255,0.28)',letterSpacing:'0.10em',textTransform:'uppercase',marginBottom:5}}>Net Worth</div>
@@ -141,16 +131,13 @@ export default function SpectatorMode({ onExit }) {
               </div>
             );
           })}
-
           {visible.length === 0 && !loading && (
             <div style={{
               gridColumn:'1/-1', textAlign:'center', padding:'64px 24px',
               color:'rgba(255,255,255,0.20)', fontFamily:"'Geist Mono',monospace", fontSize:'0.78rem',
             }}>
-              {filter === 'mine'
-                ? "You don't have any active simulations."
-                : filter === 'others'
-                ? 'No other players are active right now.'
+              {filter === 'mine' ? "You don't have any active simulations."
+                : filter === 'others' ? 'No other players are active right now.'
                 : 'No active simulations right now. Start your own!'}
             </div>
           )}

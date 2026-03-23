@@ -8,7 +8,9 @@ const SENTIMENT_COLORS = {
 
 export default function DecisionPanel({
   simulationId, quarterResult, pendingLifeEvents,
-  onProcessQuarter, processing, initialState
+  onProcessQuarter, processing, initialState,
+  pendingActions = [], onClearQueue, onRemoveFromQueue,
+  liveStocks = null, pendingScamResp = null
 }) {
   const [actions, setActions] = useState([]);
   const [lifeEventResponses, setLifeEventResponses] = useState({});
@@ -16,7 +18,6 @@ export default function DecisionPanel({
   const [selectedFraud, setSelectedFraud] = useState(null);
   const [showFraudPanel, setShowFraudPanel] = useState(false);
   const [activeLifeEvents, setActiveLifeEvents] = useState(pendingLifeEvents || []);
-  const [liveStocks, setLiveStocks] = useState(null);
 
   const [actionType, setActionType] = useState('buy');
   const [assetType, setAssetType] = useState('stocks');
@@ -30,13 +31,7 @@ export default function DecisionPanel({
     apiCall('/fraud/actions').then(d => setFraudActions(d.fraud_actions || [])).catch(() => {});
   }, []);
 
-  useEffect(() => {
-    if (!simulationId) return;
-    const fetch_ = () => apiCall(`/simulation/${simulationId}/stocks`).then(d => setLiveStocks(d)).catch(() => {});
-    fetch_();
-    const id = setInterval(fetch_, 15000);
-    return () => clearInterval(id);
-  }, [simulationId]);
+  // liveStocks is passed from Dashboard (already polled every 15s there — no double fetch needed)
 
   const sentiment = quarterResult?.market_conditions?.sentiment || 'neutral';
 
@@ -50,8 +45,11 @@ export default function DecisionPanel({
   const longTermDebt  = liveStocks?.debt     ?? fallback?.debt     ?? 0;
   const totalDebt     = loans + longTermDebt;
   const goldPriceOz   = liveStocks?.gold_price_per_oz ?? fallback?.gold_price_per_oz ?? 1950;
-  const holdings      = liveStocks?.holdings      ?? fallback?.stock_holdings ?? {};
-  const stockUniverse = liveStocks?.stock_universe ?? {};
+  const holdings      = liveStocks?.holdings      ?? fallback?.stock_holdings
+    ?? initialState?.initial_portfolio?.stock_holdings ?? {};
+  const stockUniverse = liveStocks?.stock_universe
+    ?? initialState?.stock_universe
+    ?? {};
 
   const currentPrice = assetType === 'gold'
     ? goldPriceOz
@@ -109,9 +107,13 @@ export default function DecisionPanel({
   const removeAction = idx => setActions(p => p.filter((_, i) => i !== idx));
 
   const handleSubmit = () => {
-    const toSend = actions.length > 0 ? actions : [{ action: 'hold', asset_type: 'stocks', amount: 0 }];
+    // Merge: local DecisionPanel actions + anything queued from AdvancedTrading
+    const allActions = [...actions, ...pendingActions];
+    const toSend = allActions.length > 0 ? allActions : [{ action: 'hold', asset_type: 'stocks', amount: 0 }];
     onProcessQuarter(toSend, lifeEventResponses, selectedFraud ? { action_id: selectedFraud } : null);
-    setActions([]); setSelectedFraud(null);
+    setActions([]);
+    setSelectedFraud(null);
+    if (onClearQueue) onClearQueue();  // clear AdvancedTrading queued actions too
   };
 
   const fmt = n => (n ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
@@ -379,25 +381,58 @@ export default function DecisionPanel({
           <button className="btn btn-secondary w-full" onClick={addAction}>+ Add to Queue</button>
         </div>
 
-        {/* Action queue */}
-        {actions.length > 0 && (
-          <div className="card">
-            <div className="card-title" style={{ marginBottom: 12 }}>// Queue ({actions.length})</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {actions.map((a, i) => (
-                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 14px', background: 'var(--bg-2)', borderRadius: 8 }}>
-                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.76rem' }}>
-                    <span style={{
-                      color: a.action === 'buy' ? 'var(--green)' : a.action === 'sell' ? 'var(--red)' : a.action === 'repay_debt' ? 'var(--gold)' : 'var(--accent)',
-                      textTransform: 'uppercase', marginRight: 8, fontWeight: 700,
-                    }}>{a.action.replace('_',' ')}</span>
-                    {a.ticker && <span style={{ color: 'var(--accent)', marginRight: 6 }}>{a.ticker}</span>}
-                    {a.shares > 0 && <span style={{ color: 'var(--text-primary)', marginRight: 4 }}>{a.shares} {a.asset_type === 'gold' ? 'oz' : 'shares'}</span>}
-                    {a.amount > 0 && <span style={{ color: 'var(--text-muted)' }}>(${fmt(a.amount)})</span>}
-                  </div>
-                  <button onClick={() => removeAction(i)} style={{ background: 'none', border: 'none', color: 'var(--red)', cursor: 'pointer', fontSize: '1.1rem' }}>×</button>
+        {/* ── Unified Action Queue — shows both local + AdvancedTrading actions ── */}
+        {(actions.length > 0 || pendingActions.length > 0 || pendingScamResp) && (
+          <div className="card" style={{ borderColor: 'var(--border-bright)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+              <div className="card-title" style={{ margin: 0 }}>
+                // This Quarter's Queue ({actions.length + pendingActions.length} action{actions.length + pendingActions.length !== 1 ? 's' : ''})
+              </div>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.60rem', color: 'var(--text-muted)', background: 'var(--surface-2)', padding: '2px 8px', borderRadius: 8 }}>
+                executes on Process Quarter
+              </span>
+            </div>
+            {pendingScamResp && (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '8px 12px', background: 'var(--gold-dim)', borderRadius: 8, borderLeft: '3px solid var(--gold)', marginBottom: 8 }}>
+                <span style={{ fontSize: '0.9rem' }}>⚠️</span>
+                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.70rem', color: 'var(--gold)' }}>
+                  Scam response queued: <span style={{ color: 'var(--text-primary)' }}>{pendingScamResp.choice_id?.replace(/_/g, ' ')}</span>
+                  <div style={{ fontSize: '0.62rem', color: 'var(--text-muted)', marginTop: 2 }}>Will be submitted with this quarter</div>
                 </div>
-              ))}
+              </div>
+            )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {/* Local DecisionPanel actions */}
+              {actions.map((a, i) => {
+                const actionCol = a.action === 'buy' ? 'var(--green)' : a.action === 'sell' ? 'var(--red)' : a.action === 'repay_debt' ? 'var(--gold)' : a.action === 'take_loan' ? 'var(--red)' : 'var(--accent)';
+                return (
+                  <div key={`local-${i}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: 'var(--bg-2)', borderRadius: 8, borderLeft: `3px solid ${actionCol}` }}>
+                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span style={{ color: actionCol, textTransform: 'uppercase', fontWeight: 700 }}>{a.action.replace(/_/g, ' ')}</span>
+                      {a.ticker && <span style={{ color: 'var(--accent)' }}>{a.ticker}</span>}
+                      {a.shares > 0 && <span style={{ color: 'var(--text-primary)' }}>{a.shares} {a.asset_type === 'gold' ? 'oz' : 'sh'}</span>}
+                      {a.amount > 0 && <span style={{ color: 'var(--text-muted)' }}>${fmt(a.amount)}</span>}
+                    </div>
+                    <button onClick={() => removeAction(i)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '1rem', padding: '0 4px' }} title="Remove">×</button>
+                  </div>
+                );
+              })}
+              {/* AdvancedTrading queued actions — shown with purple border */}
+              {pendingActions.map((a, i) => {
+                const actionCol = a.action?.includes('buy') ? 'var(--green)' : a.action?.includes('sell') ? 'var(--red)' : 'var(--purple)';
+                return (
+                  <div key={`adv-${i}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: 'var(--bg-2)', borderRadius: 8, borderLeft: '3px solid var(--purple)' }}>
+                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span style={{ color: 'var(--purple)', fontSize: '0.58rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}>advanced</span>
+                      <span style={{ color: actionCol, textTransform: 'uppercase', fontWeight: 700 }}>{a.action?.replace(/_/g, ' ')}</span>
+                      {a.ticker && <span style={{ color: 'var(--accent)' }}>{a.ticker}</span>}
+                      {a.shares > 0 && <span style={{ color: 'var(--text-primary)' }}>{Number(a.shares).toFixed(4)}</span>}
+                      {a.amount > 0 && <span style={{ color: 'var(--text-muted)' }}>${fmt(a.amount)}</span>}
+                    </div>
+                    <button onClick={() => onRemoveFromQueue ? onRemoveFromQueue(i) : (onClearQueue && onClearQueue())} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '1rem', padding: '0 4px' }} title="Remove this action">×</button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -530,11 +565,11 @@ export default function DecisionPanel({
         <div className="card" style={{ borderColor: 'var(--green)22' }}>
           <div className="card-title" style={{ marginBottom: 10 }}>// Advance Quarter</div>
           <div style={{ color: 'var(--text-secondary)', fontSize: '0.76rem', marginBottom: 14 }}>
-            {actions.length === 0 ? 'No actions — will HOLD all positions.' : `${actions.length} action(s) queued.`}
+            {(actions.length + pendingActions.length) === 0 && !pendingScamResp ? 'No actions queued — will HOLD all positions this quarter.' : `${actions.length + pendingActions.length} action(s) queued${pendingScamResp ? ' + scam response' : ''} — all execute on Process Quarter.`}
             {selectedFraud && <span style={{ color: 'var(--red)' }}> + grey-zone action.</span>}
           </div>
           <button className="btn btn-success w-full btn-lg" onClick={handleSubmit} disabled={processing}>
-            {processing ? <><span className="spinner" /> Processing…</> : 'Process Quarter →'}
+            {processing ? <><span className="spinner" /> Processing…</> : `Process Quarter${actions.length + pendingActions.length > 0 ? ` (${actions.length + pendingActions.length} action${actions.length + pendingActions.length !== 1 ? 's' : ''})` : pendingScamResp ? ' — Scam Response' : ' — Hold'} →`}
           </button>
         </div>
       </div>
