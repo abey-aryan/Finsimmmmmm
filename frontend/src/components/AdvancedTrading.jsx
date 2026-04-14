@@ -19,7 +19,8 @@ export default function AdvancedTrading({ simulationId, portfolio, liveStocks, o
   const fmt = n => (n ?? 0).toLocaleString(undefined,{maximumFractionDigits:2});
 
   // Always prefer liveStocks — it reflects trades made since last quarter
-  const crypto_holdings = liveStocks?.crypto_holdings ?? portfolio?.crypto_holdings ?? {};
+  // Add defensive checks for undefined data
+  const crypto_holdings = liveStocks?.crypto_holdings ?? portfolio?.crypto_holdings ?? [];
   const bonds  = liveStocks?.bond_holdings ?? portfolio?.bond_holdings ?? [];
   const re     = liveStocks?.real_estate   ?? portfolio?.real_estate   ?? [];
   const cash   = liveStocks?.cash          ?? portfolio?.cash          ?? 0;
@@ -52,6 +53,10 @@ export default function AdvancedTrading({ simulationId, portfolio, liveStocks, o
             {myQueued.length} queued — executes on Process Quarter
           </span>
         )}
+      </div>
+
+      <div style={{fontFamily:'var(--font-mono)',fontSize:'0.72rem',color:'var(--text-secondary)',marginBottom:12,padding:'10px',background:'var(--surface-2)',borderRadius:'var(--radius)',border:'1px solid var(--purple-dim)'}}>
+        📊 Queue trades in crypto, bonds, real estate, and more. Create automated strategies with stop-loss orders, dollar-cost averaging, and dividend reinvestment. All actions execute together when you Process Quarter.
       </div>
 
       <div className="asset-tabs">
@@ -100,6 +105,11 @@ export default function AdvancedTrading({ simulationId, portfolio, liveStocks, o
               })}
             </div>
           )}
+          {Object.keys(crypto_holdings).length === 0 && (
+            <div style={{fontFamily:'var(--font-mono)',fontSize:'0.68rem',color:'var(--text-secondary)',padding:'10px',background:'var(--surface-2)',borderRadius:'var(--radius)',border:'1px dashed var(--purple-dim)',marginBottom:4}}>
+              💡 <strong>Getting started:</strong> Select a coin above, enter how many coins you want to buy with {side==='buy'?'your available cash':'your holdings'}, then click to queue the trade.
+            </div>
+          )}
           <input className="form-input" type="number" placeholder={`Coins of ${selectedAsset}...`} value={inputVal} onChange={e=>setInputVal(e.target.value)}/>
           <div style={{fontFamily:'var(--font-mono)',fontSize:'0.68rem',color:'var(--text-muted)',padding:'6px 8px',background:'var(--surface-2)',borderRadius:'var(--radius-sm)'}}>
             ⚠️ Crypto: extreme volatility. Meme coins can 10x or go to zero in a single quarter.
@@ -138,6 +148,11 @@ export default function AdvancedTrading({ simulationId, portfolio, liveStocks, o
               ))}
             </div>
           )}
+          {bonds.length === 0 && (
+            <div style={{fontFamily:'var(--font-mono)',fontSize:'0.68rem',color:'var(--text-secondary)',padding:'10px',background:'var(--surface-2)',borderRadius:'var(--radius)',border:'1px dashed var(--green-dim)',marginBottom:4}}>
+              💡 <strong>Start with bonds:</strong> Select a bond type above (higher yields = more risk). Enter amount (minimum $1,000), then queue the purchase.
+            </div>
+          )}
           <div className="form-label">Face Value ($)</div>
           <input className="form-input" type="number" min="1000" placeholder="Minimum $1,000..." value={inputVal} onChange={e=>setInputVal(e.target.value)}/>
           <button className="btn btn-success w-full" onClick={()=>{
@@ -170,6 +185,11 @@ export default function AdvancedTrading({ simulationId, portfolio, liveStocks, o
                   <span style={{color:'var(--gold)',marginLeft:12}}>Equity: ${fmt(p.equity||0)}</span>
                 </div>
               ))}
+            </div>
+          )}
+          {re.length === 0 && (
+            <div style={{fontFamily:'var(--font-mono)',fontSize:'0.68rem',color:'var(--text-secondary)',padding:'10px',background:'var(--surface-2)',borderRadius:'var(--radius)',border:'1px dashed var(--gold-dim)',marginBottom:4}}>
+              💡 <strong>Build wealth:</strong> Select a property above. You'll pay a down payment now and earn quarterly income for years. REIT funds are instant, no leverage.
             </div>
           )}
           <div style={{fontFamily:'var(--font-mono)',fontSize:'0.68rem',color:'var(--text-muted)',padding:'8px',background:'var(--surface-2)',borderRadius:'var(--radius-sm)'}}>

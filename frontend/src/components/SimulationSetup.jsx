@@ -79,7 +79,7 @@ export default function SimulationSetup({onStart,onViewHistory,onSpectate,onHowT
   return (
     <div style={{minHeight:'100vh',background:'var(--bg-0)'}}>
       {/* Nav */}
-      <div style={{position:'sticky',top:0,zIndex:50,background:'rgba(2,4,8,0.92)',backdropFilter:'blur(20px)',borderBottom:'1px solid var(--border)',padding:'0 24px',display:'flex',alignItems:'center',gap:10,height:52}}>
+      <div style={{position:'sticky',top:0,zIndex:50,background:'var(--surface,0.92)',backdropFilter:'blur(20px)',borderBottom:'1px solid var(--border)',padding:'0 24px',display:'flex',alignItems:'center',gap:10,height:52}}>
         <span style={{fontFamily:'var(--font-display)',fontWeight:900,fontSize:'0.85rem',letterSpacing:'0.18em',color:'var(--accent)',marginRight:'auto'}}>BANDERSNATCH</span>
         <span style={{fontSize:'0.78rem',color:'var(--text-secondary)',fontFamily:'var(--font-mono)'}}>{user?.name}</span>
         <button onClick={toggleTheme} className="theme-toggle"><div className="theme-toggle-thumb">{theme==='dark'?'🌙':'☀️'}</div></button>

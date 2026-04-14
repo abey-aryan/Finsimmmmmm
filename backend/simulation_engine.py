@@ -40,16 +40,68 @@ class CrisisPack(str, Enum):
 
 
 STOCK_UNIVERSE = {
-    "AAPL":  {"name": "Apple Inc.",          "sector": "Tech",       "base_price": 178.0,  "volatility": 0.022},
-    "MSFT":  {"name": "Microsoft Corp.",     "sector": "Tech",       "base_price": 415.0,  "volatility": 0.019},
-    "GOOGL": {"name": "Alphabet Inc.",       "sector": "Tech",       "base_price": 140.0,  "volatility": 0.024},
-    "AMZN":  {"name": "Amazon.com Inc.",     "sector": "Retail",     "base_price": 178.0,  "volatility": 0.026},
-    "TSLA":  {"name": "Tesla Inc.",          "sector": "EV/Tech",    "base_price": 250.0,  "volatility": 0.052},
-    "JPM":   {"name": "JPMorgan Chase",      "sector": "Finance",    "base_price": 198.0,  "volatility": 0.018},
-    "JNJ":   {"name": "Johnson & Johnson",   "sector": "Healthcare", "base_price": 155.0,  "volatility": 0.013},
-    "XOM":   {"name": "ExxonMobil Corp.",    "sector": "Energy",     "base_price": 112.0,  "volatility": 0.021},
-    "GLD":   {"name": "SPDR Gold ETF",       "sector": "Commodity",  "base_price": 185.0,  "volatility": 0.011},
-    "SPY":   {"name": "S&P 500 ETF",         "sector": "Index",      "base_price": 480.0,  "volatility": 0.014},
+    # ── Technology ──
+    "AAPL":  {"name": "Apple Inc.",           "sector": "Tech",       "base_price": 178.0,  "volatility": 0.022},
+    "MSFT":  {"name": "Microsoft Corp.",      "sector": "Tech",       "base_price": 415.0,  "volatility": 0.019},
+    "GOOGL": {"name": "Alphabet Inc.",        "sector": "Tech",       "base_price": 140.0,  "volatility": 0.024},
+    "META":  {"name": "Meta Platforms",       "sector": "Tech",       "base_price": 505.0,  "volatility": 0.031},
+    "NVDA":  {"name": "NVIDIA Corp.",         "sector": "Tech",       "base_price": 875.0,  "volatility": 0.048},
+    "AMD":   {"name": "AMD",                  "sector": "Tech",       "base_price": 175.0,  "volatility": 0.045},
+    "INTC":  {"name": "Intel Corp.",          "sector": "Tech",       "base_price": 42.0,   "volatility": 0.028},
+    "CRM":   {"name": "Salesforce Inc.",      "sector": "Tech",       "base_price": 280.0,  "volatility": 0.032},
+    "ADBE":  {"name": "Adobe Inc.",           "sector": "Tech",       "base_price": 550.0,  "volatility": 0.029},
+    "ORCL":  {"name": "Oracle Corp.",         "sector": "Tech",       "base_price": 135.0,  "volatility": 0.024},
+    # ── Consumer / Retail ──
+    "AMZN":  {"name": "Amazon.com Inc.",      "sector": "Retail",     "base_price": 178.0,  "volatility": 0.026},
+    "SHOP":  {"name": "Shopify Inc.",         "sector": "Retail",     "base_price": 72.0,   "volatility": 0.055},
+    "WMT":   {"name": "Walmart Inc.",         "sector": "Retail",     "base_price": 175.0,  "volatility": 0.012},
+    "TGT":   {"name": "Target Corp.",         "sector": "Retail",     "base_price": 145.0,  "volatility": 0.022},
+    "COST":  {"name": "Costco Wholesale",     "sector": "Retail",     "base_price": 780.0,  "volatility": 0.015},
+    # ── EV / Clean Energy ──
+    "TSLA":  {"name": "Tesla Inc.",           "sector": "EV/Tech",    "base_price": 250.0,  "volatility": 0.052},
+    "RIVN":  {"name": "Rivian Automotive",    "sector": "EV/Tech",    "base_price": 14.0,   "volatility": 0.075},
+    "NIO":   {"name": "NIO Inc.",             "sector": "EV/Tech",    "base_price": 6.5,    "volatility": 0.080},
+    "ENPH":  {"name": "Enphase Energy",       "sector": "EV/Tech",    "base_price": 115.0,  "volatility": 0.065},
+    # ── Finance ──
+    "JPM":   {"name": "JPMorgan Chase",       "sector": "Finance",    "base_price": 198.0,  "volatility": 0.018},
+    "BAC":   {"name": "Bank of America",      "sector": "Finance",    "base_price": 38.0,   "volatility": 0.022},
+    "GS":    {"name": "Goldman Sachs",        "sector": "Finance",    "base_price": 460.0,  "volatility": 0.025},
+    "BRK":   {"name": "Berkshire Hathaway B", "sector": "Finance",    "base_price": 360.0,  "volatility": 0.012},
+    "V":     {"name": "Visa Inc.",            "sector": "Finance",    "base_price": 272.0,  "volatility": 0.016},
+    "MA":    {"name": "Mastercard Inc.",      "sector": "Finance",    "base_price": 455.0,  "volatility": 0.017},
+    # ── Healthcare ──
+    "JNJ":   {"name": "Johnson & Johnson",    "sector": "Healthcare", "base_price": 155.0,  "volatility": 0.013},
+    "PFE":   {"name": "Pfizer Inc.",          "sector": "Healthcare", "base_price": 28.0,   "volatility": 0.020},
+    "UNH":   {"name": "UnitedHealth Group",   "sector": "Healthcare", "base_price": 525.0,  "volatility": 0.018},
+    "ABBV":  {"name": "AbbVie Inc.",          "sector": "Healthcare", "base_price": 168.0,  "volatility": 0.019},
+    # ── Energy ──
+    "XOM":   {"name": "ExxonMobil Corp.",     "sector": "Energy",     "base_price": 112.0,  "volatility": 0.021},
+    "CVX":   {"name": "Chevron Corp.",        "sector": "Energy",     "base_price": 155.0,  "volatility": 0.020},
+    "OXY":   {"name": "Occidental Petroleum", "sector": "Energy",     "base_price": 62.0,   "volatility": 0.032},
+    # ── Commodities & ETFs ──
+    "GLD":   {"name": "SPDR Gold ETF",        "sector": "Commodity",  "base_price": 185.0,  "volatility": 0.011},
+    "SLV":   {"name": "Silver ETF",           "sector": "Commodity",  "base_price": 23.0,   "volatility": 0.020},
+    "USO":   {"name": "Oil ETF",              "sector": "Commodity",  "base_price": 78.0,   "volatility": 0.028},
+    # ── Index ETFs ──
+    "SPY":   {"name": "S&P 500 ETF",          "sector": "Index",      "base_price": 480.0,  "volatility": 0.014},
+    "QQQ":   {"name": "Nasdaq-100 ETF",       "sector": "Index",      "base_price": 440.0,  "volatility": 0.018},
+    "IWM":   {"name": "Russell 2000 ETF",     "sector": "Index",      "base_price": 195.0,  "volatility": 0.022},
+    "VTI":   {"name": "Vanguard Total Market","sector": "Index",      "base_price": 238.0,  "volatility": 0.013},
+    # ── Defensive / Dividend ──
+    "KO":    {"name": "Coca-Cola Co.",         "sector": "Consumer",  "base_price": 62.0,   "volatility": 0.010},
+    "PG":    {"name": "Procter & Gamble",      "sector": "Consumer",  "base_price": 155.0,  "volatility": 0.010},
+    "MCD":   {"name": "McDonald's Corp.",      "sector": "Consumer",  "base_price": 295.0,  "volatility": 0.013},
+    "NEE":   {"name": "NextEra Energy",        "sector": "Utilities",  "base_price": 62.0,   "volatility": 0.018},
+}
+
+# ── Stock pools by risk profile (used for random allocation) ──
+STOCK_POOLS = {
+    "conservative": ["SPY", "VTI", "BRK", "JNJ", "PG", "KO", "WMT", "NEE", "GLD", "V"],
+    "moderate":     ["SPY", "QQQ", "MSFT", "AAPL", "JPM", "UNH", "COST", "MA", "ABBV", "CVX"],
+    "growth":       ["NVDA", "META", "GOOGL", "AMZN", "CRM", "ADBE", "ORCL", "AMD", "GS", "OXY"],
+    "aggressive":   ["TSLA", "NVDA", "AMD", "RIVN", "ENPH", "SHOP", "NIO", "META", "QQQ", "IWM"],
+    "income":       ["V", "MA", "JPM", "BAC", "KO", "PG", "MCD", "JNJ", "XOM", "CVX"],
+    "commodity":    ["GLD", "SLV", "USO", "XOM", "CVX", "OXY", "NEE", "ENPH"],
 }
 
 # ── Life Mode Base Templates ─────────────────────────────────────────────────
@@ -455,17 +507,64 @@ class SimulationEngine:
             gold_price_per_oz=self.current_gold_price,
             stock_prices=dict(self.current_prices),
         )
-        # Vary share counts ±20%
-        for ticker, shares in cfg.get("initial_stocks", {}).items():
-            varied_shares = max(1, int(shares * random.uniform(0.8, 1.2)))
-            p.stock_holdings[ticker] = StockHolding(
-                ticker=ticker, shares=varied_shares,
-                avg_cost_per_share=STOCK_UNIVERSE[ticker]["base_price"]
-            )
+
+        # ── Dynamic stock allocation based on risk_tolerance ──
+        # Pick 3-5 stocks from an appropriate pool so every run is different
+        risk = cfg.get("risk_tolerance", 0.5)
+        fixed_stocks = cfg.get("initial_stocks", {})
+
+        if fixed_stocks:
+            # Mode has explicit stocks — vary share counts ±25% but also randomly swap
+            # 1-2 tickers for variety
+            tickers = list(fixed_stocks.keys())
+            # Optionally swap one ticker for a same-sector alternative
+            if len(tickers) > 1 and random.random() < 0.6:
+                swap_idx = random.randint(0, len(tickers) - 1)
+                old_ticker = tickers[swap_idx]
+                old_sector = STOCK_UNIVERSE.get(old_ticker, {}).get("sector", "")
+                alternatives = [t for t, info in STOCK_UNIVERSE.items()
+                                if info.get("sector") == old_sector and t != old_ticker]
+                if alternatives:
+                    tickers[swap_idx] = random.choice(alternatives)
+            for ticker in tickers:
+                base_shares = fixed_stocks.get(ticker, 10)
+                varied_shares = max(1, int(base_shares * random.uniform(0.75, 1.25)))
+                if ticker in STOCK_UNIVERSE:
+                    p.stock_holdings[ticker] = StockHolding(
+                        ticker=ticker, shares=varied_shares,
+                        avg_cost_per_share=STOCK_UNIVERSE[ticker]["base_price"]
+                    )
+        else:
+            # No fixed stocks — dynamically allocate from risk-appropriate pool
+            if risk <= 0.25:
+                pool_key = "conservative"
+                n_stocks, share_budget = 3, 600
+            elif risk <= 0.45:
+                pool_key = "income"
+                n_stocks, share_budget = 3, 500
+            elif risk <= 0.60:
+                pool_key = "moderate"
+                n_stocks, share_budget = 4, 400
+            elif risk <= 0.75:
+                pool_key = "growth"
+                n_stocks, share_budget = 4, 350
+            else:
+                pool_key = "aggressive"
+                n_stocks, share_budget = 3, 250
+            pool = [t for t in STOCK_POOLS.get(pool_key, []) if t in STOCK_UNIVERSE]
+            chosen = random.sample(pool, min(n_stocks, len(pool)))
+            for ticker in chosen:
+                price = STOCK_UNIVERSE[ticker]["base_price"]
+                shares = max(1, int(share_budget / price * random.uniform(0.7, 1.3)))
+                p.stock_holdings[ticker] = StockHolding(
+                    ticker=ticker, shares=shares,
+                    avg_cost_per_share=price
+                )
+
         # Crypto native gets starting crypto
         for coin, amount in cfg.get("initial_crypto", {}).items():
-            varied = round(amount * random.uniform(0.7, 1.3), 4)
-            p.crypto_holdings[coin] = varied
+            varied = round(amount * random.uniform(0.7, 1.3), 8)
+            p.crypto_holdings[coin] = {"coins": varied, "avg_cost": 0, "ticker": coin}
         return p
 
     def get_initial_state(self):
@@ -753,7 +852,7 @@ class SimulationEngine:
             self.behavioral_metrics["ethical_violations"] += 1
         return result
 
-    def process_quarter(self, user_actions, life_event_response=None, fraud_action=None, scam_response=None, quiz_answer=None):
+    def process_quarter(self, user_actions, life_event_response=None, fraud_action=None, scam_response=None, quiz_answer=None, grey_zone_action=None):
         from event_generator import EventGenerator
         from tax_engine import TaxEngine
         from fraud_detection import FraudDetectionSystem
@@ -840,15 +939,35 @@ class SimulationEngine:
         )
         self.portfolio.cash -= tax_result["total_tax"]
 
-        # Fraud
+        # Fraud — use or create a persistent fraud system on the engine itself
         fraud_events = []
         if fraud_action:
-            fd = FraudDetectionSystem()
-            fr = fd.process_fraud_action(fraud_action, self.portfolio, self.total_quarter)
+            if not hasattr(self, "_fraud_system"):
+                from fraud_detection import FraudDetectionSystem as _FDS
+                self._fraud_system = _FDS()
+            fr = self._fraud_system.process_fraud_action(fraud_action, self.portfolio, self.total_quarter)
             fraud_events = [fr]
             if fr.get("detected"):
                 self.portfolio.cash -= fr.get("penalty", 0)
                 self.behavioral_metrics["ethical_violations"] += 1
+            else:
+                # Undetected violation still damages ethical score
+                self.behavioral_metrics["ethical_violations"] += 1
+
+        # Grey Zone Actions — similar handling but with lighter penalties
+        grey_zone_events = []
+        if grey_zone_action:
+            if not hasattr(self, "_fraud_system"):
+                from fraud_detection import FraudDetectionSystem as _FDS
+                self._fraud_system = _FDS()
+            gz = self._fraud_system.process_grey_zone_action(grey_zone_action, self.portfolio, self.total_quarter)
+            grey_zone_events = [gz]
+            if gz.get("detected"):
+                self.portfolio.cash -= gz.get("penalty", 0)
+                self.behavioral_metrics["ethical_violations"] += 0.5
+            else:
+                # Undetected grey zone action still damages ethical score, but less
+                self.behavioral_metrics["ethical_violations"] += 0.3
 
         # Market event impacts
         for event in market_events:
@@ -948,6 +1067,11 @@ class SimulationEngine:
                         self._scam_stats["fell_for"] += 1
                         self._scam_stats["total_lost"] += abs(choice.get("impact", 0))
                         self.portfolio.cash = max(0, self.portfolio.cash + choice.get("impact", 0))
+                        self.behavioral_metrics["ethical_violations"] += 1  # scam participation damages ethics
+                        # Also record on fraud system if present
+                        if hasattr(self, "_fraud_system"):
+                            self._fraud_system.violation_history.append("scam_participation")
+                            self._fraud_system.total_violations += 1
                     else:
                         self._scam_stats["avoided"] += 1
                     scam_events_this_q.append({**scam, "resolved": True, "choice": choice["id"], "fell_for": choice.get("is_scam", False), "impact": choice.get("impact", 0)})
@@ -973,7 +1097,7 @@ class SimulationEngine:
             self._total_xp += ach.get("xp", 0)
 
         news_feed = generate_news_feed(market.sentiment, self.total_quarter)
-        mentor_advice = get_mentor_advice(self.portfolio.to_dict(), market.sentiment, self.history, self.total_quarter)
+        mentor_advice = get_mentor_advice(self.portfolio.to_dict(), market.sentiment, self.history, self.total_quarter, self.life_mode.value)
         portfolio_metrics = calculate_portfolio_metrics(self.history + [{"net_worth": self.portfolio.net_worth, "quarterly_pnl": quarterly_pnl}], self.portfolio.to_dict())
         quiz = get_quiz_question(self.total_quarter, self._quizzes_answered)
         rank_info = get_rank(self._total_xp)
@@ -987,6 +1111,7 @@ class SimulationEngine:
         )
         result_dict = result.to_dict()
         result_dict["scam_events"] = scam_events_this_q
+        result_dict["grey_zone_events"] = grey_zone_events
         result_dict["achievements_earned"] = new_achievements
         result_dict["news_feed"] = news_feed
         result_dict["mentor_advice"] = mentor_advice

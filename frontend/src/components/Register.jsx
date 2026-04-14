@@ -35,16 +35,16 @@ export default function Register({ onRegister, onLogin }) {
       <style>{`
         @keyframes orb-float{0%,100%{transform:translate(0,0) scale(1);}33%{transform:translate(3%,2%) scale(1.05);}66%{transform:translate(-2%,3%) scale(0.97);}}
         @keyframes card-in{from{opacity:0;transform:translateY(28px) scale(0.97);}to{opacity:1;transform:translateY(0) scale(1);}}
-        .auth-input-label{display:block;font-family:'Geist Mono',monospace;font-size:0.62rem;color:rgba(255,255,255,0.35);letter-spacing:0.14em;text-transform:uppercase;margin-bottom:7px;}
-        .auth-input{width:100%;background:rgba(255,255,255,0.06);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,0.10);border-radius:12px;padding:12px 16px;color:#eef2ff;font-family:'Geist Mono',monospace;font-size:0.88rem;transition:all 180ms;outline:none;}
+        .auth-input-label{display:block;font-family:var(--font-mono);font-size:0.62rem;color:rgba(255,255,255,0.35);letter-spacing:0.14em;text-transform:uppercase;margin-bottom:7px;}
+        .auth-input{width:100%;background:rgba(255,255,255,0.06);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,0.10);border-radius:12px;padding:12px 16px;color:#eef2ff;font-family:var(--font-mono);font-size:0.88rem;transition:all 180ms;outline:none;}
         .auth-input:focus{border-color:rgba(94,179,255,0.50);background:rgba(255,255,255,0.09);box-shadow:0 0 0 3px rgba(94,179,255,0.10);}
         .auth-input::placeholder{color:rgba(255,255,255,0.20);}
-        .auth-submit{width:100%;padding:14px;border-radius:14px;border:1px solid rgba(94,179,255,0.40);background:rgba(94,179,255,0.16);color:#7dc9ff;font-family:'Cabinet Grotesk',sans-serif;font-size:0.95rem;font-weight:700;cursor:pointer;transition:all 180ms;backdrop-filter:blur(10px);margin-top:6px;}
+        .auth-submit{width:100%;padding:14px;border-radius:14px;border:1px solid rgba(94,179,255,0.40);background:rgba(94,179,255,0.16);color:#7dc9ff;font-family:var(--font-display);font-size:0.95rem;font-weight:700;cursor:pointer;transition:all 180ms;backdrop-filter:blur(10px);margin-top:6px;}
         .auth-submit:hover:not(:disabled){background:rgba(94,179,255,0.26);border-color:rgba(94,179,255,0.65);box-shadow:0 0 28px rgba(94,179,255,0.22);transform:translateY(-1px);}
         .auth-submit:disabled{opacity:0.4;cursor:not-allowed;}
         .auth-divider{height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.07),transparent);margin:20px 0;}
-        .auth-link{background:none;border:none;color:rgba(94,179,255,0.90);cursor:pointer;font-size:0.88rem;font-family:'Cabinet Grotesk',sans-serif;font-weight:600;text-decoration:underline;text-underline-offset:3px;}
-        .auth-error{background:rgba(255,77,109,0.09);border:1px solid rgba(255,77,109,0.28);border-radius:10px;padding:10px 14px;font-size:0.78rem;color:#ff7a94;font-family:'Geist Mono',monospace;margin-bottom:14px;}
+        .auth-link{background:none;border:none;color:rgba(94,179,255,0.90);cursor:pointer;font-size:0.88rem;font-family:var(--font-display);font-weight:600;text-decoration:underline;text-underline-offset:3px;}
+        .auth-error{background:rgba(255,77,109,0.09);border:1px solid rgba(255,77,109,0.28);border-radius:10px;padding:10px 14px;font-size:0.78rem;color:#ff7a94;font-family:var(--font-mono);margin-bottom:14px;}
       `}</style>
 
       <LiquidGlass mouseContainer={containerRef} displacementScale={55} blurAmount={0.08}
@@ -52,12 +52,12 @@ export default function Register({ onRegister, onLogin }) {
         style={{width:'100%',maxWidth:440,animation:'card-in 500ms cubic-bezier(0.34,1.56,0.64,1) forwards'}}>
         <div style={{padding:'40px 38px'}}>
           <div style={{textAlign:'center',marginBottom:28}}>
-            <div style={{fontFamily:"'Cabinet Grotesk',sans-serif",fontSize:'1.55rem',fontWeight:900,letterSpacing:'0.40em',textIndent:'0.40em',background:'linear-gradient(135deg,#e0f0ff 0%,#7dc9ff 40%,#c084fc 100%)',WebkitBackgroundClip:'text',WebkitTextFillColor:'transparent',backgroundClip:'text',marginBottom:6}}>BANDERSNATCH</div>
-            <div style={{fontFamily:"'Geist Mono',monospace",fontSize:'0.63rem',color:'rgba(255,255,255,0.28)',letterSpacing:'0.18em'}}>// behavioral finance simulator</div>
+            <div style={{fontFamily:"var(--font-display)",fontSize:'1.55rem',fontWeight:900,letterSpacing:'0.40em',textIndent:'0.40em',background:'linear-gradient(135deg,#e0f0ff 0%,#7dc9ff 40%,#c084fc 100%)',WebkitBackgroundClip:'text',WebkitTextFillColor:'transparent',backgroundClip:'text',marginBottom:6}}>BANDERSNATCH</div>
+            <div style={{fontFamily:"var(--font-mono)",fontSize:'0.63rem',color:'var(--text-muted)',letterSpacing:'0.18em'}}>// behavioral finance simulator</div>
           </div>
 
-          <div style={{fontFamily:"'Cabinet Grotesk',sans-serif",fontSize:'1.25rem',fontWeight:800,color:'#eef2ff',marginBottom:3}}>Create account</div>
-          <div style={{fontSize:'0.82rem',color:'rgba(255,255,255,0.38)',marginBottom:22}}>Begin your financial simulation journey</div>
+          <div style={{fontFamily:"var(--font-display)",fontSize:'1.25rem',fontWeight:800,color:'var(--text-primary)',marginBottom:3}}>Create account</div>
+          <div style={{fontSize:'0.82rem',color:'var(--text-secondary)',marginBottom:22}}>Begin your financial simulation journey</div>
 
           <div style={{marginBottom:16}}>
             <label className="auth-input-label">Full Name</label>
@@ -95,7 +95,7 @@ export default function Register({ onRegister, onLogin }) {
           </button>
 
           <div className="auth-divider" />
-          <div style={{textAlign:'center',fontSize:'0.84rem',color:'rgba(255,255,255,0.35)'}}>
+          <div style={{textAlign:'center',fontSize:'0.84rem',color:'var(--text-muted)'}}>
             Have an account?{' '}
             <button className="auth-link" onClick={onLogin}>Sign in</button>
           </div>

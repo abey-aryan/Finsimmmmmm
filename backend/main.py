@@ -24,6 +24,7 @@ from balance_sheet import generate_balance_sheet, generate_investor_personality_
 from ml_loader import score_investor_behavior
 from fraud_detection import FraudDetectionSystem, FRAUD_ACTIONS
 from tax_engine import TaxEngine
+from difficulty_engine import get_dashboard_view, filter_actions_by_difficulty
 from pydantic import BaseModel, EmailStr
 from passlib.context import CryptContext
 from jose import JWTError, jwt
@@ -103,6 +104,7 @@ class ProcessQuarterRequest(BaseModel):
     actions: list = []                  # accepts raw dicts OR UserAction dicts from frontend
     life_event_responses: dict = {}
     fraud_action: Optional[dict] = None
+    grey_zone_action: Optional[dict] = None
     scam_response: Optional[dict] = None
     quiz_answer: Optional[int] = None
 
@@ -192,6 +194,29 @@ def get_me(current_user: User = Depends(get_current_user)):
         "experience_level": current_user.experience_level,
         "created_at": current_user.created_at,
     }
+
+
+# ─── Difficulty / Feature Access Routes ────────────────────────────────
+@app.get("/api/difficulty/config")
+def get_difficulty_configuration(
+    current_user: User = Depends(get_current_user),
+    simulation_id: int = None,
+    db: Session = Depends(get_db),
+):
+    """Return difficulty configuration for the current user's experience level and simulation progress."""
+    quarter = 1
+    
+    # If a simulation is specified, get the current quarter
+    if simulation_id:
+        sim = db.query(Simulation).filter(
+            Simulation.id == simulation_id,
+            Simulation.user_id == current_user.id,
+        ).first()
+        if sim:
+            quarter = sim.current_quarter
+    
+    dashboard_config = get_dashboard_view(current_user.experience_level, quarter)
+    return dashboard_config
 
 
 # ─── Simulation Routes ─────────────────────────────────────────────────────
@@ -382,12 +407,20 @@ def process_quarter(
         except AttributeError:
             return a.dict()         # Pydantic v1
     actions = [_to_dict(a) for a in req.actions]
+    
+    # Filter actions based on difficulty level
+    actions = filter_actions_by_difficulty(
+        actions,
+        current_user.experience_level,
+        sim.current_quarter
+    )
 
     # Process quarter
     result = engine.process_quarter(
         user_actions=actions,
         life_event_response=req.life_event_responses,
         fraud_action=req.fraud_action,
+        grey_zone_action=req.grey_zone_action,
         scam_response=req.scam_response,
         quiz_answer=req.quiz_answer,
     )
@@ -696,7 +729,12 @@ def end_simulation(
 
     session_key = f"{current_user.id}_{sim.id}"
     engine = active_simulations.get(session_key)
-    fraud_system = active_fraud_systems.get(session_key, FraudDetectionSystem())
+    # Use engine's internal fraud system (where violations were actually tracked)
+    # Fall back to active_fraud_systems if engine not in memory
+    if engine and hasattr(engine, "_fraud_system"):
+        fraud_system = engine._fraud_system
+    else:
+        fraud_system = active_fraud_systems.get(session_key, FraudDetectionSystem())
 
     # Generate personality report
     if engine:
@@ -887,6 +925,12 @@ def get_simulation_report(
 def get_fraud_actions(current_user: User = Depends(get_current_user)):
     fd = FraudDetectionSystem()
     return {"fraud_actions": fd.get_all_fraud_actions()}
+
+
+@app.get("/api/grey-zone/actions")
+def get_grey_zone_actions(current_user: User = Depends(get_current_user)):
+    fd = FraudDetectionSystem()
+    return {"grey_zone_actions": fd.get_all_grey_zone_actions()}
 
 
 # ─── Leaderboard Routes ────────────────────────────────────────────────────

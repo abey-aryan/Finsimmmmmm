@@ -887,39 +887,126 @@ def tax_loss_harvest_opportunities(portfolio_dict: dict) -> list:
     }] if losers else []
 
 
-def get_mentor_advice(portfolio_dict: dict, sentiment: str, history: list, quarter: int) -> dict:
-    """AI mentor suggests what to do this quarter"""
+def get_mentor_advice(portfolio_dict: dict, sentiment: str, history: list, quarter: int, life_mode: str = "conservative_investor") -> dict:
+    """AI mentor suggests personalized strategy based on investor life mode — Warren Buffett disciple philosophy"""
     cash = portfolio_dict.get("cash", 0)
     total_assets = portfolio_dict.get("total_assets", 1)
     total_debt = portfolio_dict.get("loans", 0) + portfolio_dict.get("debt", 0)
+    stocks_value = portfolio_dict.get("stock_value", 0)
+    crypto_value = portfolio_dict.get("crypto_holdings_value", 0)
     cash_pct = cash / max(total_assets, 1)
+    
+    # Determine investor archetype
+    if life_mode == "aggressive_trader":
+        # High-risk, momentum-based strategy
+        advice = {"action": "hold", "priority": "low", "philosopher": "🎯 Momentum Trader", "reasoning": []}
+        if sentiment == "crash":
+            advice = {"action": "hold", "priority": "high", "philosopher": "🎯 Momentum Trader",
+                      "reasoning": ["Volatility = opportunity for your style. Large drawdowns attract small-cap rallies.",
+                                    "Consider tactical shorts on sector weakness. Keep 20% cash for breakout entries.",
+                                    "Avoid panic selling — your edge is buying weakness when VIX spikes."]}
+        elif sentiment == "boom":
+            advice = {"action": "reduce_risk", "priority": "medium", "philosopher": "🎯 Momentum Trader",
+                      "reasoning": ["Momentum peaks when euphoria captures retail traders. Start cutting winners into strength.",
+                                    "Reduce position size. Raise trailing stops. Profits close to all-time highs attract tax-taking.",
+                                    "Trade the mean reversion, not the trend continuation."]}
+        elif cash_pct > 0.35:
+            advice = {"action": "invest", "priority": "high", "philosopher": "🎯 Momentum Trader",
+                      "reasoning": ["Cash drag is killing your returns. Momentum requires full deployment.",
+                                    "Build positions in trending sectors (tech, EV, renewables). Use limit orders.",
+                                    "Scale into positions on 5-10% pullbacks within multi-month uptrends."]}
+    
+    elif life_mode == "conservative_investor":
+        # Warren Buffett value + quality focus
+        advice = {"action": "rebalance", "priority": "low", "philosopher": "🦉 Warren Buffett Disciple", "reasoning": []}
+        if total_debt > total_assets * 0.25:
+            advice = {"action": "repay_debt", "priority": "high", "philosopher": "🦉 Warren Buffett Disciple",
+                      "reasoning": ["Debt is a liability to financial freedom. Even 'cheap' debt at 5% is an 80% annual loss vs. buffered returns.",
+                                    "Buffett's first rule: don't lose money. Paying off debt IS an investment with guaranteed 5% return.",
+                                    "Eliminate debt before accumulating more positions."]}
+        elif sentiment == "crash":
+            advice = {"action": "invest", "priority": "high", "philosopher": "🦉 Warren Buffett Disciple",
+                      "reasoning": ["Crashes are gift-wrapping discounts. Berkshire deployed $20B in 2008 crash at 40% discounts.",
+                                    "Build a shopping list: BRK, SPY, mega-cap dividend favorites. Buy high-quality companies when margins of safety exist.",
+                                    "Fear is the friend of the buyer, the enemy of the seller. This is your moment."]}
+        elif cash_pct > 0.25:
+            advice = {"action": "invest", "priority": "medium", "philosopher": "🦉 Warren Buffett Disciple",
+                      "reasoning": ["Cash earns 4-5% in treasuries. Market averages 10-12% over time. Opportunity cost is real.",
+                                    "Deploy into SPY, dividend aristocrats (KO, PG, JNJ), or quality cheap stocks at your research prices.",
+                                    "Dollar-cost average $500/month. Time in market beats timing."]}
+        elif crypto_value > stocks_value * 0.20:
+            advice = {"action": "reduce_risk", "priority": "high", "philosopher": "🦉 Warren Buffett Disciple",
+                      "reasoning": ["Crypto comprises 20%+ of portfolio — this violates Buffett's concentration limits.",
+                                    "Reduce to <5% of net worth. Crypto has no earnings, cash flows, or intrinsic value — it's speculation.",
+                                    "Redeploy into businesses with moats: tech (great products), healthcare (monopoly patents), finance (trust)."]}
+        else:
+            advice = {"action": "hold", "priority": "low", "philosopher": "🦉 Warren Buffett Disciple",
+                      "reasoning": ["Your portfolio is well-positioned: low debt, adequate cash, quality holdings diversified.",
+                                    "Review annually. Rebalance. Don't trade. Buffett holds positions 10-50 years.",
+                                    "Focus on businesses you understand with competitive moats and rising earnings."]}
+    
+    elif life_mode == "startup_founder":
+        # Entrepreneurial + growth bias, but illiquidity risk
+        advice = {"action": "rebalance", "priority": "low", "philosopher": "🚀 Founder Builder", "reasoning": []}
+        if total_debt > total_assets * 0.35:
+            advice = {"action": "repay_debt", "priority": "high", "philosopher": "🚀 Founder Builder",
+                      "reasoning": ["As a founder, personal debt is a sword of Damocles. Creditors pressure = bad biz decisions.",
+                                    "Companies fail not because of market – they fail because of debt stress. Clear your personal debt.",
+                                    "Your startup IS your big bet. Don't amplify risk with personal margin calls."]}
+        elif cash_pct > 0.50:
+            advice = {"action": "invest", "priority": "high", "philosopher": "🚀 Founder Builder",
+                      "reasoning": ["Founders usually under-diversify (all-in on startup equity). 50%+ cash means you lack conviction.",
+                                    "Buy index funds + dividend stocks for stability. This cushion lets you swing for the fences with startup equity.",
+                                    "Boring portfolio + wild startup = optimal risk/reward."]}
+        else:
+            advice = {"action": "hold", "priority": "medium", "philosopher": "🚀 Founder Builder",
+                      "reasoning": ["Founder life = illiquid assets (startup equity). Keep 8-12 months expenses liquid.",
+                                    "Focus equity on your company, bonds/index funds for catastrophe hedge.",
+                                    "When you IPO or exit, deploy proceeds conservatively into Buffett-style holdings."]}
+    
+    elif life_mode == "retiree":
+        # Income + capital preservation focus
+        advice = {"action": "hold", "priority": "low", "philosopher": "🛡️ Income Guardian", "reasoning": []}
+        if total_debt > 0:
+            advice = {"action": "repay_debt", "priority": "critical", "philosopher": "🛡️ Income Guardian",
+                      "reasoning": ["No debt in retirement. Period. Debt + fixed income + market downturns = forced asset sales in crashes.",
+                                    "Use portfolio to pay off loans by next quarter. Your job is stability, not growth.",
+                                    "Debt-free sleeping well > extra 1% return earned from debt leverage."]}
+        elif sentiment == "crash":
+            advice = {"action": "hold", "priority": "high", "philosopher": "🛡️ Income Guardian",
+                      "reasoning": ["Stick to your plan. Don't panic-sell 30 years of accumulation at the worst time.",
+                                    "Crash = 10 years of dividend purchases on sale. Your 4% yield becomes 6-8% on new buys.",
+                                    "Keep 3 years living expenses in cash+ bonds. The market always recovers."]}
+        else:
+            advice = {"action": "invest", "priority": "low", "philosopher": "🛡️ Income Guardian",
+                      "reasoning": ["Your allocation: 60% dividend stocks (BRK, JNJ, V, COST), 20% bonds, 20% cash.",
+                                    "Target 3-4% annual yield from dividends + interest. Raises inflation-adjust income.",
+                                    "Rebalance annually. Don't predict markets — let compounding work."]}
+    
+    else:  # crypto_native, gig_worker, etc. — general guidance
+        advice = {"action": "hold", "priority": "low", "philosopher": "📊 Universal Investor", "reasoning": []}
+        if total_debt > total_assets * 0.4:
+            advice = {"action": "repay_debt", "priority": "high", "philosopher": "📊 Universal Investor",
+                      "reasoning": ["Debt above 40% is dangerous regardless of investor type.",
+                                    "Interest compounds against you. Paying debt = guaranteed return on investment.",
+                                    "Clear debt before investing in speculative assets."]}
+        elif cash_pct > 0.40:
+            advice = {"action": "invest", "priority": "medium", "philosopher": "📊 Universal Investor",
+                      "reasoning": ["High cash drag. Deploy gradually into diversified portfolio.",
+                                    "60% index funds (SPY/QQQ), 20% sector picks, 20% cash reserve.",
+                                    "Dollar-cost average monthly to reduce timing risk."]}
+        elif sentiment == "crash":
+            advice = {"action": "hold", "priority": "high", "philosopher": "📊 Universal Investor",
+                      "reasoning": ["Crashes are temporary. Every major crash in S&P 500 history followed by recovery.",
+                                    "If cash available, consider 10-20% buy on extreme weakness (> -25%).",
+                                    "Selling = locking in losses. Time in market beats timing the market."]}
+        else:
+            advice = {"action": "rebalance", "priority": "low", "philosopher": "📊 Universal Investor",
+                      "reasoning": ["Market neutral. Review your allocation vs. goals.",
+                                    "Trim winners above target %, buy underweight sectors.",
+                                    "Tax-loss harvest if available. Rebalance annually."]}
 
-    advice = {"action": "hold", "reasoning": [], "priority": "low"}
-
-    if total_debt > total_assets * 0.4:
-        advice = {"action": "repay_debt", "priority": "high",
-                  "reasoning": ["Your debt-to-assets ratio exceeds 40% — this is a serious risk. Interest compounds against you every quarter.",
-                                "In a crash or job loss, high debt can be catastrophic. Prioritize debt reduction before new investments."]}
-    elif cash_pct > 0.40:
-        advice = {"action": "invest", "priority": "medium",
-                  "reasoning": [f"You hold {cash_pct*100:.0f}% in cash — inflation erodes this at ~{2 if sentiment=='neutral' else 8}% annually.",
-                                 "Consider index funds (SPY) for broad market exposure. Dollar-cost averaging reduces timing risk."]}
-    elif sentiment == "crash":
-        advice = {"action": "hold", "priority": "high",
-                  "reasoning": ["Market crashes recover — selling now locks in permanent losses.",
-                                 "The S&P 500 has recovered from every single crash in history. Time in market beats timing the market.",
-                                 "If you have cash, consider buying high-quality positions at discounted prices (Warren Buffett's approach)."]}
-    elif sentiment == "boom":
-        advice = {"action": "reduce_risk", "priority": "medium",
-                  "reasoning": ["Euphoric markets are when risk is highest, not lowest.",
-                                 "Consider taking some profits and increasing your cash/bond buffer.",
-                                 "'Be fearful when others are greedy' — Buffett's most famous rule."]}
-    else:
-        advice = {"action": "rebalance", "priority": "low",
-                  "reasoning": ["Market is neutral — good time to review and rebalance portfolio toward target allocation.",
-                                 "Ensure you're not overexposed to any single sector or asset class."]}
-
-    # Add rebalancing suggestions
+    # Add sector-based rebalancing
     advice["rebalancing"] = suggest_rebalancing(portfolio_dict)
     advice["tax_opportunities"] = tax_loss_harvest_opportunities(portfolio_dict)
     return advice

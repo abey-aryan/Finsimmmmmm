@@ -52,14 +52,14 @@ export default function Login({ onLogin, onRegister }) {
         }
         .auth-input-wrap { position:relative; margin-bottom:18px; }
         .auth-input-label {
-          display:block; font-family:'Geist Mono',monospace; font-size:0.62rem;
+          display:block; font-family:var(--font-mono); font-size:0.62rem;
           color:rgba(255,255,255,0.35); letter-spacing:0.14em; text-transform:uppercase;
           margin-bottom:7px;
         }
         .auth-input {
           width:100%; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.10);
           border-radius:12px; padding:13px 16px; color:#eef2ff;
-          font-family:'Geist Mono',monospace; font-size:0.90rem;
+          font-family:var(--font-mono); font-size:0.90rem;
           transition:all 180ms ease; outline:none;
           backdrop-filter:blur(8px);
         }
@@ -72,7 +72,7 @@ export default function Login({ onLogin, onRegister }) {
         .auth-submit {
           width:100%; padding:14px; border-radius:14px; border:1px solid rgba(94,179,255,0.40);
           background:rgba(94,179,255,0.16); color:#7dc9ff;
-          font-family:'Cabinet Grotesk',sans-serif; font-size:0.95rem; font-weight:700;
+          font-family:var(--font-display); font-size:0.95rem; font-weight:700;
           cursor:pointer; transition:all 180ms ease; letter-spacing:0.02em;
           backdrop-filter:blur(10px); margin-top:6px;
         }
@@ -83,13 +83,13 @@ export default function Login({ onLogin, onRegister }) {
         .auth-submit:disabled { opacity:0.4; cursor:not-allowed; }
         .auth-divider { height:1px; background:linear-gradient(90deg,transparent,rgba(255,255,255,0.07),transparent); margin:22px 0; }
         .auth-link { background:none; border:none; color:rgba(94,179,255,0.90); cursor:pointer;
-          font-size:0.88rem; font-family:'Cabinet Grotesk',sans-serif; font-weight:600;
+          font-size:0.88rem; font-family:var(--font-display); font-weight:600;
           text-decoration:underline; text-underline-offset:3px; transition:color 150ms; }
         .auth-link:hover { color:#7dc9ff; }
         .auth-error {
           background:rgba(255,77,109,0.09); border:1px solid rgba(255,77,109,0.28);
           border-radius:10px; padding:10px 14px; font-size:0.80rem; color:#ff7a94;
-          font-family:'Geist Mono',monospace; margin-bottom:16px; line-height:1.5;
+          font-family:var(--font-mono); margin-bottom:16px; line-height:1.5;
         }
       `}</style>
 
@@ -108,19 +108,19 @@ export default function Login({ onLogin, onRegister }) {
           {/* Logo */}
           <div style={{ textAlign:'center', marginBottom:32 }}>
             <div style={{
-              fontFamily:"'Cabinet Grotesk',sans-serif", fontSize:'1.55rem', fontWeight:900,
+              fontFamily:"var(--font-display)", fontSize:'1.55rem', fontWeight:900,
               letterSpacing:'0.40em', textIndent:'0.40em',
               background:'linear-gradient(135deg,#e0f0ff 0%,#7dc9ff 40%,#c084fc 100%)',
               WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent',
               backgroundClip:'text', marginBottom:6,
             }}>BANDERSNATCH</div>
-            <div style={{ fontFamily:"'Geist Mono',monospace", fontSize:'0.65rem', color:'rgba(255,255,255,0.28)', letterSpacing:'0.18em' }}>
+            <div style={{ fontFamily:"var(--font-mono)", fontSize:'0.65rem', color:'var(--text-muted)', letterSpacing:'0.18em' }}>
               // behavioral finance simulator
             </div>
           </div>
 
-          <div style={{ fontFamily:"'Cabinet Grotesk',sans-serif", fontSize:'1.35rem', fontWeight:800, color:'#eef2ff', marginBottom:4 }}>Welcome back</div>
-          <div style={{ fontSize:'0.84rem', color:'rgba(255,255,255,0.38)', marginBottom:26, lineHeight:1.5 }}>Sign in to continue your financial simulation</div>
+          <div style={{ fontFamily:"var(--font-display)", fontSize:'1.35rem', fontWeight:800, color:'var(--text-primary)', marginBottom:4 }}>Welcome back</div>
+          <div style={{ fontSize:'0.84rem', color:'var(--text-secondary)', marginBottom:26, lineHeight:1.5 }}>Sign in to continue your financial simulation</div>
 
           <div className="auth-input-wrap">
             <label className="auth-input-label">Email Address</label>
@@ -144,7 +144,7 @@ export default function Login({ onLogin, onRegister }) {
 
           <div className="auth-divider" />
 
-          <div style={{ textAlign:'center', fontSize:'0.84rem', color:'rgba(255,255,255,0.35)' }}>
+          <div style={{ textAlign:'center', fontSize:'0.84rem', color:'var(--text-muted)' }}>
             No account?{' '}
             <button className="auth-link" onClick={onRegister}>Create one</button>
           </div>

@@ -1,0 +1,579 @@
+/* ═══════════════════════════════════════════════════════════════════
+   PENALTY DISPLAY COMPONENT STYLES
+   Contextual, progressive styling based on difficulty level
+   ═══════════════════════════════════════════════════════════════════ */
+
+.penalty-display-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 16px 0;
+  animation: slideIn 0.3s ease-out;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Alert Styles */
+.penalty-alert {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 2px solid;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.40);
+  animation: pulse 0.5s ease-out;
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.40);
+  }
+  50% {
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.50);
+  }
+  100% {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.40);
+  }
+}
+
+.penalty-alert.alert-success {
+  background: rgba(74, 222, 128, 0.10);
+  border-color: #4ade80;
+}
+
+.penalty-alert.alert-danger {
+  background: rgba(255, 107, 107, 0.10);
+  border-color: #ff6b6b;
+}
+
+.alert-icon {
+  font-size: 1.4rem;
+  flex-shrink: 0;
+}
+
+.alert-content {
+  flex: 1;
+}
+
+.alert-title {
+  font-weight: 700;
+  font-size: 1.0rem;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.penalty-alert.alert-success .alert-title {
+  color: #4ade80;
+}
+
+.penalty-alert.alert-danger .alert-title {
+  color: #ff6b6b;
+}
+
+.alert-subtitle {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+/* Penalty Cards */
+.penalty-card {
+  background: var(--surface);
+  border: 2px solid;
+  border-radius: 10px;
+  padding: 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.40);
+  transition: all 0.3s ease;
+}
+
+.penalty-card:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.50);
+}
+
+.penalty-card.penalty-critical {
+  border-color: #ff6b6b;
+  background: rgba(255, 107, 107, 0.05);
+}
+
+.penalty-card.penalty-warning {
+  border-color: #fcd34d;
+  background: rgba(252, 211, 77, 0.05);
+}
+
+.penalty-card.penalty-info {
+  border-color: #22d3ee;
+  background: rgba(34, 211, 238, 0.05);
+}
+
+/* Penalty Header */
+.penalty-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.penalty-icon {
+  font-size: 1.4rem;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.penalty-title-section {
+  flex: 1;
+}
+
+.penalty-action-title {
+  margin: 0;
+  font-size: 1.1rem;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.penalty-badge {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  margin-top: 4px;
+  margin-left: 0;
+}
+
+.penalty-badge.caught {
+  background: rgba(255, 107, 107, 0.20);
+  color: #ff6b6b;
+  border: 1px solid #ff6b6b;
+}
+
+.penalty-badge.evaded {
+  background: rgba(252, 211, 77, 0.20);
+  color: #fcd34d;
+  border: 1px solid #fcd34d;
+}
+
+/* Penalty Details */
+.penalty-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.penalty-detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  font-size: 0.95rem;
+}
+
+.detail-label {
+  color: var(--text-secondary);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.detail-value {
+  color: var(--text-primary);
+  font-family: monospace;
+  font-weight: 700;
+  text-align: right;
+  flex-grow: 1;
+  margin-left: 8px;
+}
+
+.penalty-amount {
+  color: #ff6b6b;
+  font-size: 1.1rem;
+}
+
+.damage-amount {
+  color: #fcd34d;
+}
+
+.risk-medium {
+  color: #fcd34d;
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.risk-high {
+  color: #ff8787;
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.risk-very_high {
+  color: #ff6b6b;
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.risk-low {
+  color: #4ade80;
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.risk-grey_low {
+  color: #22d3ee;
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.risk-grey_medium {
+  color: #fcd34d;
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.risk-grey_high {
+  color: #ff8787;
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+/* Consequences List */
+.penalty-consequences {
+  margin-top: 10px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.consequences-list {
+  list-style: none;
+  padding-left: 20px;
+  margin: 4px 0 0 0;
+}
+
+.consequences-list li {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  position: relative;
+  text-indent: -16px;
+}
+
+.consequences-list li:before {
+  content: "→";
+  color: var(--text-muted);
+  font-weight: 700;
+  margin-right: 8px;
+}
+
+/* Penalty Narrative */
+.penalty-narrative {
+  margin-top: 10px;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 6px;
+  border-left: 3px solid var(--text-secondary);
+}
+
+.penalty-narrative p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+/* Evaded Notice */
+.penalty-evaded-notice {
+  padding: 10px;
+  background: rgba(252, 211, 77, 0.05);
+  border-radius: 6px;
+  border-left: 3px solid #fcd34d;
+}
+
+.evaded-narrative {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.delayed-risk-warning {
+  margin-top: 10px;
+  padding: 8px;
+  background: rgba(255, 107, 107, 0.10);
+  border: 1px solid #ff6b6b;
+  border-radius: 4px;
+  color: #ff6b6b;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* Ethical Score Indicator */
+.ethical-score-indicator {
+  background: var(--surface-2);
+  border: 2px solid var(--border-bright);
+  border-radius: 10px;
+  padding: 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.40);
+}
+
+.score-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  margin-bottom: 10px;
+}
+
+.score-bar {
+  width: 100%;
+  height: 24px;
+  background: var(--bg-2);
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-bright);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+}
+
+.score-fill {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #000000;
+  font-weight: 700;
+  font-size: 0.85rem;
+  transition: width 0.5s ease, background 0.3s ease;
+  background: linear-gradient(90deg, #4ade80, #fcd34d);
+}
+
+.score-fill.good {
+  background: linear-gradient(90deg, #4ade80, #86efac);
+}
+
+.score-fill.warning {
+  background: linear-gradient(90deg, #fcd34d, #ff8c42);
+}
+
+.score-fill.critical {
+  background: linear-gradient(90deg, #ff8787, #ff6b6b);
+}
+
+.score-interpretation {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* Wealth Impact Section */
+.wealth-impact {
+  background: var(--surface-2);
+  border: 2px solid var(--border-bright);
+  border-radius: 10px;
+  padding: 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.40);
+}
+
+.impact-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  margin-bottom: 12px;
+}
+
+.impact-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  font-size: 0.95rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.impact-row:first-of-type {
+  color: var(--text-secondary);
+}
+
+.impact-value {
+  font-family: monospace;
+  font-weight: 700;
+  text-align: right;
+  font-size: 1rem;
+  color: var(--text-primary);
+}
+
+.impact-value.penalty {
+  color: #ff6b6b;
+  font-size: 1.05rem;
+}
+
+.impact-value.current {
+  color: var(--text-primary);
+  font-size: 1.2rem;
+}
+
+.impact-row.final {
+  padding: 12px 0;
+  font-weight: 700;
+  color: var(--text-primary);
+  border-top: 2px solid var(--border-bright);
+  border-bottom: none;
+  margin-top: 4px;
+}
+
+.impact-divider {
+  text-align: center;
+  padding: 4px 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.impact-percentage {
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.04);
+  font-weight: 600;
+}
+
+/* Learning Tips */
+.penalty-tip,
+.penalty-lesson {
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+  background: rgba(34, 211, 238, 0.08);
+  border: 2px solid rgba(34, 211, 238, 0.30);
+  border-radius: 8px;
+  margin-top: 8px;
+}
+
+.penalty-lesson {
+  background: rgba(252, 211, 77, 0.08);
+  border-color: rgba(252, 211, 77, 0.30);
+}
+
+.tip-icon,
+.lesson-icon {
+  font-size: 1.2rem;
+  flex-shrink: 0;
+}
+
+.tip-content,
+.lesson-content {
+  flex: 1;
+}
+
+.tip-content strong,
+.lesson-content strong {
+  color: var(--text-primary);
+  display: block;
+  margin-bottom: 2px;
+}
+
+.tip-content,
+.lesson-content {
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+/* Responsive Design */
+@media (max-width: 640px) {
+  .penalty-detail-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .detail-value {
+    margin-left: 0;
+    text-align: left;
+  }
+
+  .impact-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .impact-value {
+    text-align: left;
+  }
+
+  .penalty-header {
+    flex-direction: column;
+  }
+
+  .penalty-action-title {
+    font-size: 1rem;
+  }
+}
+
+/* Dark mode adjustments */
+@media (prefers-color-scheme: dark) {
+  .penalty-card {
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  .penalty-detail-row {
+    border-bottom-color: rgba(255, 255, 255, 0.04);
+  }
+}
+
+/* Animation for value changes */
+@keyframes valueChange {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.penalty-amount,
+.damage-amount,
+.impact-value.penalty {
+  animation: valueChange 0.4s ease-out;
+}
+
+/* Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  .penalty-card,
+  .penalty-alert,
+  .score-fill {
+    animation: none;
+    transition: none;
+  }
+}

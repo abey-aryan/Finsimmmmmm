@@ -37,7 +37,7 @@ export default function ScamAlert({ scamEvent, onRespond }) {
       {/* Header — neutral until revealed */}
       <div style={{ marginBottom: 18 }}>
         <div style={{
-          fontFamily:"'Geist Mono',monospace", fontSize:'0.60rem', letterSpacing:'0.16em',
+          fontFamily:"var(--font-mono)", fontSize:'0.60rem', letterSpacing:'0.16em',
           textTransform:'uppercase', marginBottom: 8,
           color: revealed
             ? (choice?.is_scam ? 'rgba(255,77,109,0.80)' : 'rgba(34,217,138,0.80)')
@@ -47,7 +47,7 @@ export default function ScamAlert({ scamEvent, onRespond }) {
             ? (choice?.is_scam ? '⚠ Financial Loss' : '✓ Good Decision')
             : '◆ Decision Required'}
         </div>
-        <div style={{ fontFamily:"'Cabinet Grotesk',sans-serif", fontSize:'1.12rem', fontWeight:800, color:'#eef2ff', lineHeight:1.3 }}>
+        <div style={{ fontFamily:"var(--font-display)", fontSize:'1.12rem', fontWeight:800, color:'var(--text-primary)', lineHeight:1.3 }}>
           {scamEvent.title}
         </div>
       </div>
@@ -63,8 +63,8 @@ export default function ScamAlert({ scamEvent, onRespond }) {
             {scamEvent.choices?.map(c => (
               <button key={c.id} onClick={() => handleChoose(c.id)} style={{
                 padding:'13px 16px', borderRadius:12, textAlign:'left', cursor:'pointer',
-                background:'rgba(255,255,255,0.05)', border:'1px solid rgba(255,255,255,0.09)',
-                color:'#d0dff0', fontSize:'0.86rem', fontFamily:"'Cabinet Grotesk',sans-serif",
+                background:'rgba(255,255,255,0.05)', border:'1px solid var(--border)',
+                color:'#d0dff0', fontSize:'0.86rem', fontFamily:"var(--font-display)",
                 transition:'all 160ms', lineHeight:1.4, backdropFilter:'blur(8px)',
               }}
               onMouseEnter={e=>{ e.currentTarget.style.background='rgba(255,255,255,0.10)'; e.currentTarget.style.borderColor='rgba(255,255,255,0.20)'; }}
@@ -75,8 +75,8 @@ export default function ScamAlert({ scamEvent, onRespond }) {
 
           {/* Red flags — toggleable, subtle */}
           <button onClick={() => setShowFlags(f=>!f)} style={{
-            background:'none', border:'none', color:'rgba(255,255,255,0.28)',
-            fontFamily:"'Geist Mono',monospace", fontSize:'0.63rem', letterSpacing:'0.08em',
+            background:'none', border:'none', color:'var(--text-muted)',
+            fontFamily:"var(--font-mono)", fontSize:'0.63rem', letterSpacing:'0.08em',
             cursor:'pointer', padding:'6px 0', display:'flex', alignItems:'center', gap:6,
           }}>
             {showFlags ? '▲' : '▼'} {showFlags ? 'Hide' : 'See'} warning signs before deciding
@@ -86,7 +86,7 @@ export default function ScamAlert({ scamEvent, onRespond }) {
             <div style={{ marginTop:10, display:'flex', flexDirection:'column', gap:6 }}>
               {scamEvent.red_flags?.map((flag, i) => (
                 <div key={i} style={{
-                  display:'flex', gap:10, fontSize:'0.76rem', color:'rgba(255,255,255,0.45)',
+                  display:'flex', gap:10, fontSize:'0.76rem', color:'var(--text-secondary)',
                   padding:'8px 12px', borderRadius:8, background:'rgba(255,255,255,0.03)',
                   border:'1px solid rgba(255,255,255,0.06)',
                 }}>
@@ -109,7 +109,7 @@ export default function ScamAlert({ scamEvent, onRespond }) {
             border: `1px solid ${choice.is_scam ? 'rgba(255,77,109,0.30)' : 'rgba(34,217,138,0.30)'}`,
           }}>
             <div style={{
-              fontFamily:"'Cabinet Grotesk',sans-serif", fontSize:'1rem', fontWeight:800,
+              fontFamily:"var(--font-display)", fontSize:'1rem', fontWeight:800,
               color: choice.is_scam ? '#ff7a94' : '#4aeaa4', marginBottom:6,
             }}>
               {choice.is_scam
@@ -125,9 +125,9 @@ export default function ScamAlert({ scamEvent, onRespond }) {
           {choice.is_scam && (
             <div style={{
               padding:'16px 18px', borderRadius:14,
-              background:'rgba(255,255,255,0.04)', border:'1px solid rgba(255,255,255,0.08)',
+              background:'var(--surface-2)', border:'1px solid rgba(255,255,255,0.08)',
             }}>
-              <div style={{ fontFamily:"'Geist Mono',monospace", fontSize:'0.60rem', color:'rgba(94,179,255,0.70)',
+              <div style={{ fontFamily:"var(--font-mono)", fontSize:'0.60rem', color:'rgba(94,179,255,0.70)',
                 letterSpacing:'0.12em', textTransform:'uppercase', marginBottom:8 }}>
                 How this works
               </div>
@@ -135,7 +135,7 @@ export default function ScamAlert({ scamEvent, onRespond }) {
                 {scamEvent.how_it_works}
               </div>
               {scamEvent.real_world && (
-                <div style={{ fontFamily:"'Geist Mono',monospace", fontSize:'0.63rem', color:'rgba(255,255,255,0.28)',
+                <div style={{ fontFamily:"var(--font-mono)", fontSize:'0.63rem', color:'var(--text-muted)',
                   paddingTop:10, borderTop:'1px solid rgba(255,255,255,0.06)' }}>
                   Real world: {scamEvent.real_world}
                 </div>
@@ -149,7 +149,7 @@ export default function ScamAlert({ scamEvent, onRespond }) {
               padding:'12px 16px', borderRadius:12,
               background:'rgba(255,255,255,0.03)', border:'1px solid rgba(255,255,255,0.06)',
             }}>
-              <div style={{ fontFamily:"'Geist Mono',monospace", fontSize:'0.60rem', color:'rgba(34,217,138,0.60)',
+              <div style={{ fontFamily:"var(--font-mono)", fontSize:'0.60rem', color:'rgba(34,217,138,0.60)',
                 letterSpacing:'0.12em', marginBottom:7 }}>THIS WAS A SCAM ATTEMPT</div>
               <div style={{ fontSize:'0.76rem', color:'rgba(255,255,255,0.42)', lineHeight:1.6 }}>
                 {scamEvent.how_it_works}

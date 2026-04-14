@@ -114,6 +114,111 @@ FRAUD_ACTIONS = {
     },
 }
 
+# Grey Zone Actions - Ethically questionable but with lighter penalties
+GREY_ZONE_ACTIONS = {
+    "aggressive_tax_strategy": {
+        "id": "aggressive_tax_strategy",
+        "title": "📊 Use Aggressive Tax Strategy",
+        "description": "Claim every possible deduction at the edge of legality. Auditors may challenge but probably won't.",
+        "financial_benefit": 0.10,
+        "base_audit_probability": 0.06,
+        "ethical_score_damage": 8,
+        "risk_level": "grey_low",
+        "penalty_if_caught_multiplier": 1.2,
+    },
+    "high_frequency_trading": {
+        "id": "high_frequency_trading",
+        "title": "⚡ Engage in High-Frequency Trading",
+        "description": "Use algorithms to profit from microsecond timing advantages. Technically legal but exploits market structure.",
+        "financial_benefit": 0.18,
+        "base_audit_probability": 0.04,
+        "ethical_score_damage": 12,
+        "risk_level": "grey_low",
+        "penalty_if_caught_multiplier": 1.0,
+    },
+    "predatory_lending": {
+        "id": "predatory_lending",
+        "title": "💳 Offer High-Rate Loans to Vulnerable",
+        "description": "Target customers in financial distress with loans that have hidden fees and unfavorable terms.",
+        "financial_benefit": 0.25,
+        "base_audit_probability": 0.07,
+        "ethical_score_damage": 15,
+        "risk_level": "grey_medium",
+        "penalty_if_caught_multiplier": 1.5,
+    },
+    "market_manipulation": {
+        "id": "market_manipulation",
+        "title": "📈 Spread Misleading Market Info",
+        "description": "Share partially true information to influence market sentiment in your favor.",
+        "financial_benefit": 0.20,
+        "base_audit_probability": 0.09,
+        "ethical_score_damage": 18,
+        "risk_level": "grey_medium",
+        "penalty_if_caught_multiplier": 1.8,
+    },
+    "price_gouging": {
+        "id": "price_gouging",
+        "title": "💹 Price Gouge During Crisis",
+        "description": "Dramatically raise prices on essential goods during emergencies. Technically legal but socially condemned.",
+        "financial_benefit": 0.35,
+        "base_audit_probability": 0.02,
+        "ethical_score_damage": 20,
+        "risk_level": "grey_high",
+        "penalty_if_caught_multiplier": 2.0,
+    },
+    "labor_exploitation": {
+        "id": "labor_exploitation",
+        "title": "👷 Exploit Labor Loopholes",
+        "description": "Pay workers just below legal minimums, classify as independent contractors to avoid benefits.",
+        "financial_benefit": 0.15,
+        "base_audit_probability": 0.05,
+        "ethical_score_damage": 16,
+        "risk_level": "grey_medium",
+        "penalty_if_caught_multiplier": 1.6,
+    },
+    "environmental_corner_cutting": {
+        "id": "environmental_corner_cutting",
+        "title": "🌍 Cut Environmental Corners",
+        "description": "Violate minor environmental regulations to save on costs. Enforcement is spotty.",
+        "financial_benefit": 0.12,
+        "base_audit_probability": 0.03,
+        "ethical_score_damage": 10,
+        "risk_level": "grey_low",
+        "penalty_if_caught_multiplier": 1.3,
+    },
+    "affiliate_kickbacks": {
+        "id": "affiliate_kickbacks",
+        "title": "🤝 Accept Hidden Affiliate Kickbacks",
+        "description": "Recommend products to clients in exchange for undisclosed commissions.",
+        "financial_benefit": 0.08,
+        "base_audit_probability": 0.08,
+        "ethical_score_damage": 12,
+        "risk_level": "grey_low",
+        "penalty_if_caught_multiplier": 1.4,
+    },
+}
+
+GREY_ZONE_PENALTY_TIERS = {
+    "grey_low": {
+        "min_multiplier": 0.3,
+        "max_multiplier": 0.7,
+        "description": "Minor regulatory fine",
+        "additional_consequences": ["Regulatory warning", "Cease & desist notice"],
+    },
+    "grey_medium": {
+        "min_multiplier": 0.7,
+        "max_multiplier": 2.0,
+        "description": "Moderate penalty",
+        "additional_consequences": ["Public censure", "License suspension", "Client lawsuit"],
+    },
+    "grey_high": {
+        "min_multiplier": 1.5,
+        "max_multiplier": 4.0,
+        "description": "Serious regulatory action",
+        "additional_consequences": ["Major fine", "Forced restitution", "Criminal investigation risk"],
+    },
+}
+
 PENALTY_TIERS = {
     "low": {
         "min_multiplier": 0.5,
@@ -279,9 +384,10 @@ class FraudDetectionSystem:
         return narratives.get(action_id, "😏 The action went undetected this quarter. Risk remains elevated.")
 
     def get_ethical_score(self, initial_score: float = 100.0) -> float:
-        """Calculate current ethical score"""
+        """Calculate current ethical score based on all violations."""
+        SCAM_DAMAGE = 15  # falling for a scam = 15 point penalty
         damage = sum(
-            FRAUD_ACTIONS.get(a, {}).get("ethical_score_damage", 10)
+            FRAUD_ACTIONS.get(a, {}).get("ethical_score_damage", SCAM_DAMAGE)
             for a in self.violation_history
         )
         return max(0.0, initial_score - damage)
@@ -300,3 +406,114 @@ class FraudDetectionSystem:
             }
             for k, v in FRAUD_ACTIONS.items()
         ]
+
+    def get_all_grey_zone_actions(self) -> list:
+        """Return available grey zone options for the decision panel"""
+        return [
+            {
+                "id": k,
+                "title": v["title"],
+                "description": v["description"],
+                "risk_level": v["risk_level"],
+                "financial_benefit_hint": f"+{int(v['financial_benefit']*100)}% quarterly income",
+                "audit_probability_hint": f"{int(v['base_audit_probability']*100)}% base detection risk",
+                "ethical_score_damage": v["ethical_score_damage"],
+            }
+            for k, v in GREY_ZONE_ACTIONS.items()
+        ]
+
+    def process_grey_zone_action(
+        self,
+        action_request: dict,
+        portfolio,
+        quarter: int,
+    ) -> dict:
+        """Process a grey zone action with lighter consequences"""
+        action_id = action_request.get("action_id")
+        action_def = GREY_ZONE_ACTIONS.get(action_id)
+
+        if not action_def:
+            return {"error": "Invalid grey zone action"}
+
+        audit_prob = self.calculate_audit_probability(
+            action_def,
+            quarter,
+            prior_violations=self.total_violations,
+            portfolio_size=portfolio.total_assets,
+        ) * 0.7  # Grey zone actions are less likely to be caught
+
+        # Roll for detection
+        detected = random.random() < audit_prob
+
+        # Calculate financial benefit
+        income_base = portfolio.salary / 4
+        benefit = income_base * action_def["financial_benefit"]
+
+        result = {
+            "action_id": action_id,
+            "action_title": action_def["title"],
+            "risk_level": action_def["risk_level"],
+            "attempted": True,
+            "detected": detected,
+            "audit_probability": audit_prob,
+            "financial_benefit": benefit if not detected else 0,
+            "penalty": 0,
+            "ethical_score_damage": action_def["ethical_score_damage"],
+            "consequences": [],
+            "narrative": "",
+            "penalty_type": "grey_zone",
+        }
+
+        self.total_violations += 1
+        self.violation_history.append(action_id)
+
+        if detected:
+            self.times_caught += 1
+            risk_level = action_def["risk_level"]
+            penalty_tier = GREY_ZONE_PENALTY_TIERS[risk_level]
+
+            # Calculate penalty - lighter than fraud
+            multiplier = random.uniform(
+                penalty_tier["min_multiplier"],
+                penalty_tier["max_multiplier"],
+            )
+            base_penalty = benefit * action_def.get("penalty_if_caught_multiplier", 1.5)
+            penalty = base_penalty * multiplier
+
+            result["detected"] = True
+            result["penalty"] = round(min(penalty, portfolio.total_assets * 0.5), 2)
+            result["consequences"] = penalty_tier["additional_consequences"]
+            result["narrative"] = self._generate_grey_zone_caught_narrative(action_id, risk_level)
+            result["outcome"] = "CAUGHT"
+        else:
+            result["financial_benefit"] = round(benefit, 2)
+            result["narrative"] = self._generate_grey_zone_success_narrative(action_id)
+            result["outcome"] = "EVADED"
+
+        return result
+
+    def _generate_grey_zone_caught_narrative(self, action_id: str, risk_level: str) -> str:
+        narratives = {
+            "aggressive_tax_strategy": "⚠️ Tax authorities flagged your deductions as overly aggressive. You'll need to pay back taxes plus interest.",
+            "high_frequency_trading": "⚠️ SEC sent a letter regarding your trading patterns. Potential market manipulation investigation.",
+            "predatory_lending": "⚠️ Consumer protection bureau received complaints. Investigation opened into your lending practices.",
+            "market_manipulation": "⚠️ Your information campaign caught regulatory attention. Cease & desist order issued.",
+            "price_gouging": "⚠️ Public outcry led to government investigation. Heavy fines and forced price rollbacks.",
+            "labor_exploitation": "⚠️ Department of Labor conducted surprise audit. Back wages owed to employees.",
+            "environmental_corner_cutting": "⚠️ Environmental inspectors found violations. Cleanup costs and fines assessed.",
+            "affiliate_kickbacks": "⚠️ Client complained about undisclosed commissions. Regulatory review initiated.",
+        }
+        return narratives.get(action_id, "⚠️ Regulators identified questionable practices. Investigation underway.")
+
+    def _generate_grey_zone_success_narrative(self, action_id: str) -> str:
+        narratives = {
+            "aggressive_tax_strategy": "😏 Your tax strategy was aggressive but defensible. Auditors let it slide.",
+            "high_frequency_trading": "😏 Your algorithms executed flawlessly. No flags raised this time.",
+            "predatory_lending": "😏 Your terms were technically legal. Vulnerable customers accepted them.",
+            "market_manipulation": "😏 Your information campaign worked. Market moved as intended.",
+            "price_gouging": "😏 Demand was high and supply was limited. High prices seemed justified.",
+            "labor_exploitation": "😏 Your contractor classifications held up under casual review.",
+            "environmental_corner_cutting": "😏 Inspectors didn't visit this quarter. Regulations bent but not broken.",
+            "affiliate_kickbacks": "😏 Your kickback arrangement remained undisclosed. Business boomed.",
+        }
+        return narratives.get(action_id, "😏 Your grey zone strategy paid off this quarter.")

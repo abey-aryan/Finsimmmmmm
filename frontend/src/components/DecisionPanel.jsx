@@ -205,19 +205,31 @@ export default function DecisionPanel({
                   <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
                     {[0.25, 0.5, 1.0].map(pct => {
                       const amt = Math.min(Math.floor(totalDebt * pct), availableCash);
+                      const isSelected = Math.abs(parseFloat(inputValue) - amt) < 1;
                       return (
                         <button key={pct} onClick={() => setInputValue(amt.toString())} style={{
-                          flex: 1, background: 'var(--bg-1)', border: '1px solid var(--border)',
+                          flex: 1, background: isSelected ? 'var(--gold-dim)' : 'var(--bg-1)', 
+                          border: `1px solid ${isSelected ? 'var(--gold)' : 'var(--border)'}`,
                           borderRadius: 6, padding: '4px', cursor: 'pointer',
-                          color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)', fontSize: '0.62rem',
+                          color: isSelected ? 'var(--gold)' : 'var(--text-secondary)', 
+                          fontFamily: 'var(--font-mono)', fontSize: '0.62rem', 
+                          fontWeight: isSelected ? 700 : 400,
                         }}>Pay {pct*100}%</button>
                       );
                     })}
-                    <button onClick={() => setInputValue(Math.min(availableCash, totalDebt).toString())} style={{
-                      flex: 1, background: 'rgba(0,212,255,0.1)', border: '1px solid var(--accent)',
-                      borderRadius: 6, padding: '4px', cursor: 'pointer',
-                      color: 'var(--accent)', fontFamily: 'var(--font-mono)', fontSize: '0.62rem',
-                    }}>Max</button>
+                    {(() => {
+                      const maxAmt = Math.min(availableCash, totalDebt);
+                      const isSelectedMax = Math.abs(parseFloat(inputValue) - maxAmt) < 1;
+                      return (
+                        <button onClick={() => setInputValue(maxAmt.toString())} style={{
+                          flex: 1, background: isSelectedMax ? 'rgba(0,212,255,0.2)' : 'rgba(0,212,255,0.05)', 
+                          border: `1px solid ${isSelectedMax ? 'var(--accent)' : 'rgba(0,212,255,0.3)'}`,
+                          borderRadius: 6, padding: '4px', cursor: 'pointer',
+                          color: 'var(--accent)', fontFamily: 'var(--font-mono)', fontSize: '0.62rem', 
+                          fontWeight: isSelectedMax ? 700 : 400,
+                        }}>Max</button>
+                      );
+                    })()}
                   </div>
                   <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.65rem', color: 'var(--text-muted)', padding: '5px 8px', background: 'rgba(255,69,96,0.05)', borderRadius: 5 }}>
                     💡 Loans cleared first, then long-term debt

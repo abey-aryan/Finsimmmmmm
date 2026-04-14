@@ -1,32 +1,338 @@
 import React from 'react';
+import { TopAppBar, BottomNavBar } from './Navigation';
+import { useTheme } from '../context/ThemeContext';
+import { Card, Badge, Button, SectionHeader } from './UILibrary';
 
-const fmt = n => n == null ? '—' : (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString(undefined, { maximumFractionDigits: 0 });
+export const PersonalityReport = () => {
+  const { isDark } = useTheme();
 
-const TYPE_ICONS = {
-  'Panic Seller': '😰', 'FOMO Buyer': '🤑', 'Overtrader': '📊',
-  'Disciplined Investor': '🧙', 'Speculative Trader': '🎲',
-  'Balanced Strategist': '⚖️', 'Shadow Operator': '🕵️',
-  'Warren Buffett Disciple': '🏛️', 'Nervous Saver': '😬',
-  'Reckless Risk-Taker': '💣', 'Emotional Whiplash Trader': '🎢',
-};
+  const archetype = {
+    name: 'Ethical Stalwart',
+    subtitle: 'Ethical Stalwart',
+    description: 'Your financial decisions mirror a rare synthesis of long-term stability and unwavering social governance. You prioritize the ecosystem over the ego.',
+    traits: ['Eco-Conscious', 'Risk-Averse'],
+    score: 89,
+    percentile: 92,
+    netWorthChange: '$428.5k',
+    netWorthPercent: 12.4,
+    image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCi6CyTpD4Fo-lOl0S-3PdbdPyNEoJI1UstjQKiH7NCUWBrqctjIZciVYfh7Ty62f-u0p6JYSD-9JqwfMCvBdfB1DKsF_szZa51dpgnbleJamDPwURo0mHibNIjTxPfolIM_TiUjcRMVVuyCEVqYflBqx4iW6sPig4unlpR4agzp9tmPgBu8OSHsHcJSMYB2Qf52wl_vRVVQoBkabqa20DYIdCHvsyna0FV-u0IlwGEm2tLs5bzspM08vK3Anwlep4V8uYGAJ0RWA',
+  };
 
-function GaugeBar({ label, value, color, grade }) {
-  const pct = Math.min(100, Math.max(0, value || 0));
+  const ethicalScores = [
+    { label: 'Social Governance', value: 64, color: 'tertiary' },
+    { label: 'Eco Impact', value: 38, color: 'error' },
+  ];
+
+  const lifeEvents = [
+    {
+      icon: 'home',
+      color: 'blue',
+      title: 'Real Estate Pivot',
+      desc: 'Down payment allocated',
+      amount: '-$12.4k',
+      type: 'expense',
+    },
+    {
+      icon: 'school',
+      color: 'emerald',
+      title: 'Scholarship Yield',
+      desc: 'Dividend reinvestment',
+      amount: '+$4.2k',
+      type: 'income',
+    },
+  ];
+
+  const threats = [
+    {
+      icon: 'gpp_maybe',
+      title: "Phishing Attempt: 'Legacy Bank'",
+      desc: 'Neutralized by 2FA',
+      date: 'MAY 14',
+      severity: 'error',
+    },
+    {
+      icon: 'warning',
+      title: 'Pump & Dump Alert',
+      desc: 'Avoided high-risk crypto',
+      date: 'AUG 02',
+      severity: 'warning',
+    },
+  ];
+
   return (
-    <div style={{ marginBottom: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{label}</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.85rem', color }}>{typeof value === 'number' ? value.toFixed(1) : value}</span>
-          {grade && <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '0.9rem', background: `${color}22`, border: `1px solid ${color}66`, borderRadius: 6, padding: '1px 8px', color }}>{grade}</span>}
+    <div className={`min-h-screen ${isDark ? 'bg-background' : 'bg-background'} pb-24 ${isDark ? 'dark' : ''}`}>
+      <TopAppBar />
+
+      <main className="pt-28 px-6 max-w-5xl mx-auto space-y-8">
+        {/* Hero Section: Investor Archetype */}
+        <section className="relative bg-primary-container/20 rounded-xl p-8 overflow-hidden">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full -mr-20 -mt-20 blur-3xl"></div>
+          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-8">
+            <div className="space-y-4 max-w-xl">
+              <Badge variant="primary">Investor Archetype</Badge>
+              <h1 className={`text-4xl md:text-5xl font-bold italic leading-tight ${isDark ? 'text-on-surface' : 'text-on-surface'}`}>
+                {archetype.name}
+              </h1>
+              <p className={`text-lg leading-relaxed ${isDark ? 'text-on-surface-variant' : 'text-on-surface-variant'}`}>
+                {archetype.description}
+              </p>
+              <div className="flex flex-wrap gap-3 pt-2">
+                {archetype.traits.map((trait, idx) => (
+                  <span
+                    key={idx}
+                    className={`px-4 py-2 rounded-lg border ${isDark ? 'bg-surface border-outline-variant/30 text-on-surface' : 'bg-surface border-outline-variant/30 text-on-surface'} text-sm font-semibold flex items-center gap-2`}
+                  >
+                    <span className="material-symbols-outlined text-primary text-lg">
+                      {idx === 0 ? 'eco' : 'shield'}
+                    </span>
+                    {trait}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Circular Profile Image */}
+            <div className="relative w-72 h-72 md:w-96 md:h-96 group">
+              <div className="absolute inset-0 bg-primary/20 blur-[100px] rounded-full animate-pulse"></div>
+              <img
+                alt="Ethical growth"
+                className={`w-full h-full object-cover rounded-full shadow-lg border-4 border-surface p-2 ${
+                  isDark ? 'border-surface' : 'border-surface'
+                }`}
+                src={archetype.image}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Bento Grid: Stats & Breakdown */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {/* Ethical Score Gauge */}
+          <Card
+            className={`flex flex-col items-center justify-between min-h-[350px] ${isDark ? 'bg-surface-container-highest' : 'bg-surface-container-highest'}`}
+          >
+            <h3 className={`text-xs font-bold uppercase tracking-widest self-start ${isDark ? 'text-on-surface-variant' : 'text-on-surface-variant'}`}>
+              Ethical Score
+            </h3>
+            <div className="relative w-48 h-48 flex items-center justify-center">
+              <svg className="w-full h-full transform -rotate-90">
+                <circle
+                  className={isDark ? 'text-surface-container-highest/30' : 'text-surface-container-highest/30'}
+                  cx="96"
+                  cy="96"
+                  fill="transparent"
+                  r="88"
+                  stroke="currentColor"
+                  strokeWidth="12"
+                ></circle>
+                <circle
+                  className={isDark ? 'text-primary' : 'text-primary'}
+                  cx="96"
+                  cy="96"
+                  fill="transparent"
+                  r="88"
+                  stroke="currentColor"
+                  strokeDasharray="553"
+                  strokeDashoffset="110"
+                  strokeLinecap="round"
+                  strokeWidth="12"
+                ></circle>
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className={`text-5xl font-bold ${isDark ? 'text-on-surface' : 'text-on-surface'}`}>
+                  {archetype.score}
+                </span>
+                <span className={`text-[10px] font-bold uppercase tracking-widest ${isDark ? 'text-primary' : 'text-primary'}`}>
+                  A+ Grade
+                </span>
+              </div>
+            </div>
+            <p className={`text-sm text-center ${isDark ? 'text-on-surface-variant' : 'text-on-surface-variant'} px-4`}>
+              Your portfolio outperforms {archetype.percentile}% of users in ESG metrics.
+            </p>
+          </Card>
+
+          {/* Net Worth Growth Chart */}
+          <Card className={`md:col-span-2 overflow-hidden relative ${isDark ? 'bg-surface-container' : 'bg-surface-container'}`}>
+            <div className="flex justify-between items-start mb-12">
+              <div>
+                <h3 className={`text-xs font-bold uppercase tracking-widest ${isDark ? 'text-on-surface-variant' : 'text-on-surface-variant'}`}>
+                  Net Worth Growth
+                </h3>
+                <p className={`text-3xl font-bold mt-1 ${isDark ? 'text-on-surface' : 'text-on-surface'}`}>
+                  +{archetype.netWorthChange}{' '}
+                  <span className={`text-sm font-normal ${isDark ? 'text-primary' : 'text-primary'}`}>
+                    +{archetype.netWorthPercent}%
+                  </span>
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button className={`px-3 py-1 text-[10px] font-bold rounded-lg uppercase tracking-widest ${isDark ? 'bg-white/5 text-on-surface-variant' : 'bg-white/5 text-on-surface-variant'}`}>
+                  6M
+                </button>
+                <button className={`px-3 py-1 text-[10px] font-bold rounded-lg uppercase tracking-widest ${isDark ? 'bg-primary/20 text-primary' : 'bg-primary/20 text-primary'}`}>
+                  1Y
+                </button>
+              </div>
+            </div>
+
+            {/* Mini Bar Chart */}
+            <div className="flex items-end justify-between h-48 gap-4 px-4">
+              {[30, 45, 65, 90, 55, 75, 100].map((height, idx) => (
+                <div key={idx} className="flex-1 group relative">
+                  <div
+                    className={`w-full rounded-t-lg relative overflow-hidden ${
+                      idx === 3
+                        ? isDark
+                          ? 'bg-primary/20 border-x border-t border-primary/30'
+                          : 'bg-primary/20 border-x border-t border-primary/30'
+                        : isDark
+                        ? 'bg-surface-container-highest/40'
+                        : 'bg-surface-container-highest/40'
+                    }`}
+                    style={{ height: `${height}%` }}
+                  >
+                    <div
+                      className={`absolute inset-0 ${
+                        idx === 3
+                          ? isDark
+                            ? 'bg-gradient-to-t from-primary/60 to-transparent'
+                            : 'bg-gradient-to-t from-primary/60 to-transparent'
+                          : isDark
+                          ? 'bg-gradient-to-t from-primary/40 to-transparent'
+                          : 'bg-gradient-to-t from-primary/40 to-transparent'
+                      }`}
+                    />
+                    {idx === 3 && (
+                      <div className="absolute top-0 left-0 w-full h-1 bg-white/40"></div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
         </div>
-      </div>
-      <div style={{ height: 8, background: 'var(--bg-2)', borderRadius: 4, overflow: 'hidden' }}>
-        <div style={{ height: '100%', width: `${pct}%`, borderRadius: 4, background: `linear-gradient(90deg, ${color}88, ${color})`, transition: 'width 0.8s cubic-bezier(0.4,0,0.2,1)' }} />
-      </div>
+
+        {/* Secondary Grid: Life Events & Threats */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Life Events */}
+          <Card className={isDark ? 'bg-surface-container' : 'bg-surface-container'}>
+            <SectionHeader
+              title="Life Events Impact"
+              icon="event_note"
+              className="mb-4"
+            />
+            <div className="space-y-4">
+              {lifeEvents.map((event, idx) => (
+                <div key={idx} className={`flex justify-between items-center p-3 rounded-lg ${isDark ? 'bg-white/5' : 'bg-white/5'}`}>
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                        event.color === 'blue'
+                          ? isDark
+                            ? 'bg-blue-900/20'
+                            : 'bg-blue-100'
+                          : isDark
+                          ? 'bg-emerald-900/20'
+                          : 'bg-emerald-100'
+                      }`}
+                    >
+                      <span
+                        className={`material-symbols-outlined ${
+                          event.color === 'blue'
+                            ? isDark
+                              ? 'text-blue-400'
+                              : 'text-blue-600'
+                            : isDark
+                            ? 'text-emerald-400'
+                            : 'text-emerald-600'
+                        }`}
+                      >
+                        {event.icon}
+                      </span>
+                    </div>
+                    <div>
+                      <p className={`font-bold text-sm ${isDark ? 'text-on-surface' : 'text-on-surface'}`}>
+                        {event.title}
+                      </p>
+                      <p className={`text-xs ${isDark ? 'text-on-surface-variant' : 'text-on-surface-variant'}`}>
+                        {event.desc}
+                      </p>
+                    </div>
+                  </div>
+                  <span className={`font-bold ${event.type === 'income' ? 'text-primary' : 'text-error'}`}>
+                    {event.amount}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          {/* Threat Management */}
+          <Card className={`${isDark ? 'bg-tertiary-container/10 border border-tertiary/10' : 'bg-tertiary-container/10 border border-tertiary/10'}`}>
+            <SectionHeader
+              title="Threat Management"
+              icon="gpp_maybe"
+              className="mb-4"
+            />
+            <div className="space-y-3">
+              {threats.map((threat, idx) => (
+                <div key={idx} className="flex items-center gap-4 group cursor-pointer">
+                  <div
+                    className={`w-2 h-2 rounded-full ${
+                      threat.severity === 'error' ? 'bg-error' : 'bg-tertiary'
+                    }`}
+                  ></div>
+                  <div className="flex-1">
+                    <p className={`text-sm font-bold ${isDark ? 'text-on-surface' : 'text-on-surface'}`}>
+                      {threat.title}
+                    </p>
+                    <p className={`text-xs ${isDark ? 'text-on-surface-variant' : 'text-on-surface-variant'}`}>
+                      {threat.desc}
+                    </p>
+                  </div>
+                  <span className={`text-[10px] font-bold ${isDark ? 'text-stone-400' : 'text-stone-400'}`}>
+                    {threat.date}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+
+        {/* Call to Action / Summary Card */}
+        <section
+          className={`rounded-xl p-10 flex flex-col md:flex-row items-center justify-between gap-8 ${
+            isDark ? 'bg-stone-900 text-white' : 'bg-stone-900 text-white'
+          }`}
+        >
+          <div className="space-y-4">
+            <h2 className="text-3xl font-bold italic">The path ahead is lush.</h2>
+            <p className={`text-stone-400 max-w-md`}>
+              Your ethical foundation provides a stable soil for the next quarter. We recommend diversifying into
+              Regenerative Agriculture for Q4.
+            </p>
+            <Button className="bg-primary text-on-primary flex items-center gap-2">
+              Refine Strategy
+              <span className="material-symbols-outlined">arrow_forward</span>
+            </Button>
+          </div>
+          <div className="w-full md:w-1/3 aspect-video rounded-lg overflow-hidden grayscale hover:grayscale-0 transition-all duration-700">
+            <img
+              alt="Nature strategy"
+              className="w-full h-full object-cover"
+              src="https://lh3.googleusercontent.com/aida-public/AB6AXuCl03GLR1cIiVN9P8wNmYjXV3zYRYe7F-A1N6DpqVg8l9mtUbAYU93lB_20oQ51yTmc25uaecruLbvJaLBsXtTi9OmH2OiQdhHPsUUQWg4wwvC9oPdlfYj8m6Z9wcnfANnJI_0hN0cTf7NIWA6g38flihjjbPKSDX_miE6vrkP5y91LoMMUPiBTSgFLtprYfcjXBt90BtdHXz17BCkp7pNUV9QjX1fFXecRyPcgHlssH7Aplrp6HAxcB1pRWx9l4KlDCZSbbhqJuQ"
+            />
+          </div>
+        </section>
+      </main>
+
+      <BottomNavBar activeTab="profile" />
     </div>
   );
-}
+};
+
+export default PersonalityReport;
 
 function TypeProbabilities({ probs }) {
   if (!probs || !Object.keys(probs).length) return null;

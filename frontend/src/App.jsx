@@ -33,9 +33,13 @@ import SimulationHistory from './components/SimulationHistory';
 import HowToPlay from './components/HowToPlay';
 import SpectatorMode from './components/SpectatorMode';
 import './styles/global.css';
+import './styles/dark-mode-enhanced.css';
 
 export const AuthContext = createContext(null);
 export function useAuth() { return useContext(AuthContext); }
+
+export const DifficultyContext = createContext(null);
+export function useDifficulty() { return useContext(DifficultyContext); }
 
 const API = 'http://localhost:8000/api';
 
@@ -79,6 +83,7 @@ export default function App() {
   const [theme, setTheme]             = useState('dark');
   const [view2, setView2]             = useState(null);
   const [historyReturn, setHistoryReturn] = useState('setup'); // where back goes from history
+  const [difficulty, setDifficulty]   = useState(null); // Difficulty configuration
 
   useEffect(() => {
     const token = localStorage.getItem('fb_token');
@@ -108,6 +113,17 @@ export default function App() {
       setLoading(false);
     }
   }, []);
+
+  // Fetch difficulty configuration when simulation changes
+  useEffect(() => {
+    if (!user || !simulationId) return;
+    apiCall(`/difficulty/config?simulation_id=${simulationId}`)
+      .then(config => setDifficulty(config))
+      .catch(err => {
+        console.error('Failed to load difficulty config:', err);
+        setDifficulty(null);
+      });
+  }, [user, simulationId]);
 
   const login = (token, userData) => {
     localStorage.setItem('fb_token', token);
@@ -172,6 +188,7 @@ export default function App() {
   return (
     <ErrorBoundary>
     <AuthContext.Provider value={{ user, logout, theme, toggleTheme }}>
+    <DifficultyContext.Provider value={difficulty}>
       <div className="app-root">
         {view === 'login'    && <Login onLogin={login} onRegister={() => setView('register')} />}
         {view === 'register' && <Register onRegister={login} onLogin={() => setView('login')} />}
@@ -192,6 +209,7 @@ export default function App() {
           />
         )}
       </div>
+    </DifficultyContext.Provider>
     </AuthContext.Provider>
     </ErrorBoundary>
   );
