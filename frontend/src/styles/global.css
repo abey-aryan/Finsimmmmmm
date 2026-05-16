@@ -505,6 +505,8 @@ small {
 @keyframes spin { to { transform: rotate(360deg); } }
 .fade-in { animation: fade-in 220ms ease; }
 @keyframes fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes slide-up { from { opacity: 0; transform: translateY(40px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes fadeIn   { from { opacity: 0; } to { opacity: 1; } }
 
 /* ═══════════════════════════════════════════════════════════════════
    TICKER STRIP
@@ -517,6 +519,7 @@ small {
 .ticker-content { display: inline-block; animation: scroll-left 30s linear infinite; font-family: var(--font-mono); font-size: 0.72rem; }
 .ticker-content:hover { animation-play-state: paused; }
 @keyframes scroll-left { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes tickerScroll { from { transform: translateX(0); } to { transform: translateX(-33.333%); } }
 .ticker-item { display: inline-flex; align-items: center; gap: 6px; margin: 0 20px; }
 .ticker-up   { color: var(--green); }
 .ticker-down { color: var(--red); }

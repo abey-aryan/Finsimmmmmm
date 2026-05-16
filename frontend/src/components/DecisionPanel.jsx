@@ -27,6 +27,9 @@ export default function DecisionPanel({
 
   useEffect(() => { setActiveLifeEvents(pendingLifeEvents || []); }, [pendingLifeEvents]);
 
+  // Reset amount whenever the action type changes
+  useEffect(() => { setInputValue(''); }, [actionType]);
+
   useEffect(() => {
     apiCall('/fraud/actions').then(d => setFraudActions(d.fraud_actions || [])).catch(() => {});
   }, []);
@@ -106,7 +109,14 @@ export default function DecisionPanel({
 
   const removeAction = idx => setActions(p => p.filter((_, i) => i !== idx));
 
+  // Life events that have choices but haven't been answered yet
+  const unansweredEvents = activeLifeEvents.filter(
+    ev => (ev.choices || []).length > 0 && !lifeEventResponses[ev.id]
+  );
+  const lifeEventsBlocking = unansweredEvents.length > 0;
+
   const handleSubmit = () => {
+    if (lifeEventsBlocking) return; // blocked — UI shows the warning
     // Merge: local DecisionPanel actions + anything queued from AdvancedTrading
     const allActions = [...actions, ...pendingActions];
     const toSend = allActions.length > 0 ? allActions : [{ action: 'hold', asset_type: 'stocks', amount: 0 }];
@@ -234,6 +244,25 @@ export default function DecisionPanel({
                   <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.65rem', color: 'var(--text-muted)', padding: '5px 8px', background: 'rgba(255,69,96,0.05)', borderRadius: 5 }}>
                     💡 Loans cleared first, then long-term debt
                   </div>
+                  {longTermDebt > 0 && availableCash >= longTermDebt && (
+                    <button
+                      onClick={() => {
+                        setActions(prev => [...prev, { action: 'repay_long_term_debt', asset_type: 'debt', amount: longTermDebt }]);
+                      }}
+                      style={{
+                        marginTop: 8, width: '100%', padding: '7px 10px', borderRadius: 8, cursor: 'pointer',
+                        background: 'rgba(251,191,36,0.10)', border: '1px solid var(--gold)55',
+                        color: 'var(--gold)', fontFamily: 'var(--font-mono)', fontSize: '0.65rem', fontWeight: 700,
+                      }}
+                    >
+                      🏦 Pay ALL Long-term Debt (${fmt(longTermDebt)}) — one click
+                    </button>
+                  )}
+                  {longTermDebt > 0 && availableCash < longTermDebt && (
+                    <div style={{ marginTop: 6, fontFamily: 'var(--font-mono)', fontSize: '0.62rem', color: 'var(--red)', padding: '4px 8px', background: 'rgba(248,113,113,0.06)', borderRadius: 5 }}>
+                      ⚠ Need ${fmt(longTermDebt - availableCash)} more cash to clear long-term debt fully
+                    </div>
+                  )}
                 </>
               )}
               {actionType === 'take_loan' && (
@@ -359,6 +388,42 @@ export default function DecisionPanel({
                       </span>
                     </div>
                   )}
+                </div>
+              )}
+
+              {/* Debt repayment preview */}
+              {actionType === 'repay_debt' && parsedInput > 0 && (
+                <div style={{ marginTop: 8, padding: '8px 12px', background: 'var(--bg-2)', borderRadius: 8, fontFamily: 'var(--font-mono)', fontSize: '0.72rem', border: '1px solid var(--gold)33' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
+                    <span style={{ color: 'var(--text-muted)' }}>Repaying</span>
+                    <span style={{ color: 'var(--gold)', fontWeight: 700 }}>${fmt(parsedInput)}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
+                    <span style={{ color: 'var(--text-muted)' }}>Debt after</span>
+                    <span style={{ color: Math.max(0, totalDebt - parsedInput) === 0 ? 'var(--green)' : 'var(--red)', fontWeight: 700 }}>
+                      ${fmt(Math.max(0, totalDebt - parsedInput))}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: 'var(--text-muted)' }}>Cash after</span>
+                    <span style={{ color: availableCash >= parsedInput ? 'var(--green)' : 'var(--red)', fontWeight: 700 }}>
+                      {availableCash >= parsedInput ? '$' + fmt(availableCash - parsedInput) : '✗ Insufficient cash'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Loan amount preview */}
+              {actionType === 'take_loan' && parsedInput > 0 && (
+                <div style={{ marginTop: 8, padding: '8px 12px', background: 'var(--bg-2)', borderRadius: 8, fontFamily: 'var(--font-mono)', fontSize: '0.72rem', border: '1px solid var(--red)33' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
+                    <span style={{ color: 'var(--text-muted)' }}>Borrowing</span>
+                    <span style={{ color: 'var(--accent)', fontWeight: 700 }}>${fmt(parsedInput)}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: 'var(--text-muted)' }}>New total debt</span>
+                    <span style={{ color: 'var(--red)', fontWeight: 700 }}>${fmt(totalDebt + parsedInput)}</span>
+                  </div>
                 </div>
               )}
 
@@ -511,29 +576,47 @@ export default function DecisionPanel({
 
         {/* Life events */}
         {activeLifeEvents.length > 0 && (
-          <div className="card" style={{ borderColor: 'var(--gold)44' }}>
-            <div className="card-title" style={{ marginBottom: 12, color: 'var(--gold)' }}>⚡ Life Events</div>
-            {activeLifeEvents.map(ev => (
-              <div key={ev.id} style={{ marginBottom: 16 }}>
-                <div style={{ fontWeight: 600, marginBottom: 4 }}>{ev.title}</div>
-                <div style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', marginBottom: 8 }}>{ev.description}</div>
-                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: ev.financial_impact < 0 ? 'var(--red)' : 'var(--green)', marginBottom: 10 }}>
-                  {ev.financial_impact < 0 ? '-' : '+'}${Math.abs(ev.financial_impact).toLocaleString()}
+          <div className="card" style={{ borderColor: lifeEventsBlocking ? 'var(--gold)' : 'var(--gold)44' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <div className="card-title" style={{ color: 'var(--gold)', marginBottom: 0 }}>⚡ Life Events</div>
+              {lifeEventsBlocking && (
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.62rem', color: 'var(--gold)', background: 'var(--gold-dim)', border: '1px solid var(--gold)44', borderRadius: 8, padding: '2px 10px' }}>
+                  {unansweredEvents.length} unanswered
+                </span>
+              )}
+            </div>
+            {activeLifeEvents.map(ev => {
+              const needsChoice = (ev.choices || []).length > 0;
+              const isAnswered  = !!lifeEventResponses[ev.id];
+              return (
+                <div key={ev.id} style={{ marginBottom: 16, padding: 12, borderRadius: 10, background: needsChoice && !isAnswered ? 'rgba(251,191,36,0.05)' : 'transparent', border: needsChoice && !isAnswered ? '1px solid var(--gold)33' : '1px solid transparent' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, alignItems: 'center' }}>
+                    <div style={{ fontWeight: 600 }}>{ev.title}</div>
+                    {needsChoice && (
+                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.60rem', color: isAnswered ? 'var(--green)' : 'var(--gold)', background: isAnswered ? 'var(--green-dim)' : 'var(--gold-dim)', padding: '2px 8px', borderRadius: 6 }}>
+                        {isAnswered ? '✓ Answered' : '⚠ Required'}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', marginBottom: 8 }}>{ev.description}</div>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: ev.financial_impact < 0 ? 'var(--red)' : 'var(--green)', marginBottom: 10 }}>
+                    {ev.financial_impact < 0 ? '-' : '+'}${Math.abs(ev.financial_impact).toLocaleString()}
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {(ev.choices || []).map(choice => (
+                      <button key={choice.id} onClick={() => setLifeEventResponses(p => ({ ...p, [ev.id]: choice.id }))} style={{
+                        background: lifeEventResponses[ev.id] === choice.id ? 'var(--accent-dim)' : 'var(--bg-2)',
+                        border: `1px solid ${lifeEventResponses[ev.id] === choice.id ? 'var(--accent)' : 'var(--border)'}`,
+                        borderRadius: 8, padding: '10px 14px', cursor: 'pointer', textAlign: 'left',
+                      }}>
+                        <div style={{ color: lifeEventResponses[ev.id] === choice.id ? 'var(--accent)' : 'var(--text-primary)', fontSize: '0.83rem', fontWeight: 500 }}>{choice.label}</div>
+                        <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem', marginTop: 2 }}>{choice.consequence}</div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {(ev.choices || []).map(choice => (
-                    <button key={choice.id} onClick={() => setLifeEventResponses(p => ({ ...p, [ev.id]: choice.id }))} style={{
-                      background: lifeEventResponses[ev.id] === choice.id ? 'var(--accent-dim)' : 'var(--bg-2)',
-                      border: `1px solid ${lifeEventResponses[ev.id] === choice.id ? 'var(--accent)' : 'var(--border)'}`,
-                      borderRadius: 8, padding: '10px 14px', cursor: 'pointer', textAlign: 'left',
-                    }}>
-                      <div style={{ color: lifeEventResponses[ev.id] === choice.id ? 'var(--accent)' : 'var(--text-primary)', fontSize: '0.83rem', fontWeight: 500 }}>{choice.label}</div>
-                      <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem', marginTop: 2 }}>{choice.consequence}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
@@ -574,14 +657,44 @@ export default function DecisionPanel({
         </div>
 
         {/* Submit */}
-        <div className="card" style={{ borderColor: 'var(--green)22' }}>
+        <div className="card" style={{ borderColor: lifeEventsBlocking ? 'var(--gold)' : 'var(--green)22' }}>
           <div className="card-title" style={{ marginBottom: 10 }}>// Advance Quarter</div>
+
+          {/* Life event reminder — blocks processing */}
+          {lifeEventsBlocking && (
+            <div style={{
+              marginBottom: 14, padding: '12px 14px', borderRadius: 10,
+              background: 'var(--gold-dim)', border: '1px solid var(--gold)55',
+              display: 'flex', gap: 10, alignItems: 'flex-start',
+            }}>
+              <span style={{ fontSize: '1.2rem', flexShrink: 0 }}>⚠️</span>
+              <div>
+                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', color: 'var(--gold)', fontWeight: 700, marginBottom: 3 }}>
+                  Action Required — {unansweredEvents.length} Life Event{unansweredEvents.length !== 1 ? 's' : ''} Need{unansweredEvents.length === 1 ? 's' : ''} a Response
+                </div>
+                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.66rem', color: 'var(--text-secondary)' }}>
+                  {unansweredEvents.map(e => e.title).join(', ')} — scroll up and make a choice before processing.
+                </div>
+              </div>
+            </div>
+          )}
+
           <div style={{ color: 'var(--text-secondary)', fontSize: '0.76rem', marginBottom: 14 }}>
             {(actions.length + pendingActions.length) === 0 && !pendingScamResp ? 'No actions queued — will HOLD all positions this quarter.' : `${actions.length + pendingActions.length} action(s) queued${pendingScamResp ? ' + scam response' : ''} — all execute on Process Quarter.`}
             {selectedFraud && <span style={{ color: 'var(--red)' }}> + grey-zone action.</span>}
           </div>
-          <button className="btn btn-success w-full btn-lg" onClick={handleSubmit} disabled={processing}>
-            {processing ? <><span className="spinner" /> Processing…</> : `Process Quarter${actions.length + pendingActions.length > 0 ? ` (${actions.length + pendingActions.length} action${actions.length + pendingActions.length !== 1 ? 's' : ''})` : pendingScamResp ? ' — Scam Response' : ' — Hold'} →`}
+          <button
+            className={`btn w-full btn-lg ${lifeEventsBlocking ? 'btn-secondary' : 'btn-success'}`}
+            onClick={handleSubmit}
+            disabled={processing || lifeEventsBlocking}
+            title={lifeEventsBlocking ? `Answer ${unansweredEvents.length} life event(s) first` : ''}
+          >
+            {lifeEventsBlocking
+              ? `⚠️ Answer ${unansweredEvents.length} Life Event${unansweredEvents.length !== 1 ? 's' : ''} First`
+              : processing
+                ? <><span className="spinner" /> Processing…</>
+                : `Process Quarter${actions.length + pendingActions.length > 0 ? ` (${actions.length + pendingActions.length} action${actions.length + pendingActions.length !== 1 ? 's' : ''})` : pendingScamResp ? ' — Scam Response' : ' — Hold'} →`
+            }
           </button>
         </div>
       </div>

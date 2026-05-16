@@ -32,6 +32,7 @@ import SimulationSetup from './components/SimulationSetup';
 import SimulationHistory from './components/SimulationHistory';
 import HowToPlay from './components/HowToPlay';
 import SpectatorMode from './components/SpectatorMode';
+import SimulationEnd from './components/SimulationEnd';
 import './styles/global.css';
 import './styles/dark-mode-enhanced.css';
 
@@ -174,6 +175,26 @@ export default function App() {
     setView('setup');
   };
 
+  const handleSimEnd = () => {
+    // Simulation completed — show the end summary screen
+    setView('ended');
+  };
+
+  const handleRestart = (newSimId, newKey, newInitState) => {
+    persistSim(newSimId, newKey, newInitState);
+    setSimulationId(newSimId);
+    setSessionKey(newKey);
+    setInitialState(newInitState);
+    setView('dashboard');
+  };
+
+  const handleNewSim = () => {
+    persistSim(null);
+    setSimulationId(null);
+    setInitialState(null);
+    setView('setup');
+  };
+
   if (loading) {
     return (
       <div className="loading-screen">
@@ -204,8 +225,17 @@ export default function App() {
             sessionKey={sessionKey}
             initialState={initialState}
             onExit={exitSim}
+            onSimulationEnd={handleSimEnd}
             onSpectate={() => setView2('spectator')}
             onHistory={() => { setHistoryReturn('dashboard'); setView('history'); }}
+          />
+        )}
+        {view === 'ended' && simulationId && (
+          <SimulationEnd
+            simulationId={simulationId}
+            onNewSim={handleNewSim}
+            onRestart={handleRestart}
+            onExit={handleNewSim}
           />
         )}
       </div>

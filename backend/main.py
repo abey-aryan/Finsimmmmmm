@@ -489,6 +489,82 @@ def process_quarter(
     }
 
 
+@app.get("/api/simulation/{simulation_id}/behavioral-analytics")
+def get_behavioral_analytics(
+    simulation_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Live mid-simulation behavioral profile using ML scorer on quarter history."""
+    sim = db.query(Simulation).filter(
+        Simulation.id == simulation_id,
+        Simulation.user_id == current_user.id,
+    ).first()
+    if not sim:
+        raise HTTPException(status_code=404, detail="Simulation not found")
+
+    quarters = db.query(QuarterRecord).filter(
+        QuarterRecord.simulation_id == simulation_id
+    ).order_by(QuarterRecord.quarter_number).all()
+
+    if not quarters:
+        from ml_loader import _empty_report
+        return {"report": _empty_report(), "quarters_analyzed": 0}
+
+    # Build behavior_log from transaction history
+    txns = db.query(Transaction).filter(
+        Transaction.simulation_id == simulation_id
+    ).order_by(Transaction.quarter_number.asc(), Transaction.id.asc()).all()
+
+    # Group transactions by quarter, pick primary action per quarter
+    qtr_actions: dict = {}
+    for t in txns:
+        q = t.quarter_number
+        if q not in qtr_actions:
+            qtr_actions[q] = t.action
+
+    # Match to quarter sentiment
+    qtr_sentiment = {q.quarter_number: q.market_sentiment for q in quarters}
+
+    behavior_log = []
+    for q_num, action in qtr_actions.items():
+        behavior_log.append({
+            "action": action,
+            "raw_action": action,
+            "market_sentiment": qtr_sentiment.get(q_num, "neutral"),
+            "is_ethical": True,  # ethical violations tracked separately
+            "quarter_pnl": next((q.quarterly_profit_loss for q in quarters if q.quarter_number == q_num), 0),
+        })
+
+    # Mark ethical violations
+    for t in txns:
+        if not t.is_ethical:
+            for entry in behavior_log:
+                if entry["action"] == t.action:
+                    entry["is_ethical"] = False
+                    break
+
+    ml_report = score_investor_behavior(behavior_log)
+
+    # Enrich with wealth trajectory
+    wealth_data = [
+        {"quarter": q.quarter_number, "net_worth": q.net_worth, "pnl": q.quarterly_profit_loss}
+        for q in quarters
+    ]
+    initial_nw = (sim.initial_cash or 0) + (sim.initial_stocks_value or 0) + (sim.initial_gold or 0) - (sim.initial_debt or 0)
+    final_nw = quarters[-1].net_worth if quarters else initial_nw
+    total_return_pct = ((final_nw - initial_nw) / max(abs(initial_nw), 1)) * 100
+
+    return {
+        "report": ml_report,
+        "quarters_analyzed": len(quarters),
+        "wealth_trajectory": wealth_data,
+        "total_return_pct": round(total_return_pct, 2),
+        "initial_net_worth": round(initial_nw, 2),
+        "current_net_worth": round(final_nw, 2),
+    }
+
+
 @app.get("/api/simulation/{simulation_id}/resume")
 def resume_simulation(
     simulation_id: int,

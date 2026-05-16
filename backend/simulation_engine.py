@@ -742,12 +742,23 @@ class SimulationEngine:
         elif action == "repay_debt":
             repay = min(amount, self.portfolio.loans + self.portfolio.debt, self.portfolio.cash)
             self.portfolio.cash -= repay
-            if repay <= self.portfolio.loans:
+            original_loans = self.portfolio.loans
+            if repay <= original_loans:
                 self.portfolio.loans -= repay
             else:
                 self.portfolio.loans = 0
-                self.portfolio.debt -= (repay - self.portfolio.loans)
+                self.portfolio.debt = max(0, self.portfolio.debt - (repay - original_loans))
             result.update({"success": True, "message": f"Repaid ${repay:,.0f}"})
+
+        elif action == "repay_long_term_debt":
+            # Pay off long-term debt (self.portfolio.debt) directly, ignoring loans
+            repay = min(self.portfolio.debt, self.portfolio.cash)
+            if repay > 0:
+                self.portfolio.cash -= repay
+                self.portfolio.debt = 0
+                result.update({"success": True, "message": f"Cleared long-term debt ${repay:,.0f}"})
+            else:
+                result.update({"success": True, "message": "No long-term debt to repay"})
 
         elif action == "buy_crypto":
             from extended_engine import CRYPTO_UNIVERSE
