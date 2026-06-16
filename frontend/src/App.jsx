@@ -42,7 +42,7 @@ export function useAuth() { return useContext(AuthContext); }
 export const DifficultyContext = createContext(null);
 export function useDifficulty() { return useContext(DifficultyContext); }
 
-const API = 'http://localhost:8000/api';
+const API = `${import.meta.env.VITE_API_URL}/api`;
 
 export function apiCall(endpoint, options = {}) {
   const token = localStorage.getItem('fb_token');
