@@ -17,10 +17,6 @@ env/
 *.sqlite
 *.sqlite3
 
-# ML models (large binary files — store separately)
-backend/ml_models/*.pkl
-backend/ml_models/*.joblib
-
 # Node
 node_modules/
 frontend/dist/

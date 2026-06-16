@@ -11,6 +11,29 @@ Place trained .pkl files at:
 import os, json, random
 import numpy as np
 from pathlib import Path
+import sys
+
+# ── Stub classes to satisfy pickle deserialization ──
+class MarketModel:
+    def predict(self, features, news_features=None):
+        return {}
+
+class BehaviorModel:
+    def score_behavior_log(self, log):
+        return {}
+
+class MarketPredictionEngine:
+    pass
+
+class BehavioralScorer:
+    pass
+
+# Register all stubs in __main__ so joblib/pickle can find them
+_mod = sys.modules['__main__']
+_mod.MarketModel = MarketModel
+_mod.BehaviorModel = BehaviorModel
+_mod.MarketPredictionEngine = MarketPredictionEngine
+_mod.BehavioralScorer = BehavioralScorer
 
 MODEL_DIR = Path(__file__).parent / "ml_models"
 
