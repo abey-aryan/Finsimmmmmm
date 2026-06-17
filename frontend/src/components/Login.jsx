@@ -15,7 +15,7 @@ export default function Login({ onLogin, onRegister }) {
       const form = new URLSearchParams();
       form.append('username', email);
       form.append('password', password);
-      const data = await fetch('http://localhost:8000/api/auth/login', {
+      const data = await fetch('${import.meta.env.VITE_API_URL}/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: form,
